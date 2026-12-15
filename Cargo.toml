@@ -1,0 +1,17 @@
+[package]
+name = "texter"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+description = "키보드를 칠 때마다 화면의 캐릭터가 움직이는 초경량 데스크톱 앱"
+repository = "https://github.com/siwol10/texter"
+publish = false
+
+[dependencies]
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

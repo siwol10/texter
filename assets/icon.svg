@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 16 16">
+  <!-- 임시 아이콘 (결정 #26): 사용자가 최종 아이콘을 주면 이 폴더의 파일만 교체한다. -->
+  <rect x="1.5" y="2.5" width="13" height="12" rx="3.5" fill="#FFC94D" stroke="#1A1A1A" stroke-width="0.6"/>
+  <circle cx="6" cy="8" r="1" fill="#1A1A1A"/>
+  <circle cx="10" cy="8" r="1" fill="#1A1A1A"/>
+</svg>

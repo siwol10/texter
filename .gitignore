@@ -1,0 +1,13 @@
+# 빌드 결과
+/target/
+
+# 테스트용 캐릭터 이미지: 로컬 테스트 전용, 저장소와 배포 파일에 넣지 않음 (PLAN.md 결정 #18)
+/test-assets/
+
+# OS · 편집기
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+*.swp
