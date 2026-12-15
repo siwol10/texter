@@ -8,6 +8,8 @@ repository = "https://github.com/siwol10/texter"
 publish = false
 
 [dependencies]
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.0.7"
 
 [profile.release]
 opt-level = "s"

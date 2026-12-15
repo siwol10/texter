@@ -1,1 +1,245 @@
-//! 설정 파일 (config.toml) 읽기·쓰기. 2단계에서 구현.
+//! 설정 파일 (PLAN.md §5.8).
+//!
+//! - 위치: Windows `%APPDATA%\texter\config.toml`, macOS `~/Library/Application Support/texter/config.toml`
+//! - 파일이 없으면 기본값. 손상됐으면 `config.bak` 으로 옮겨 두고 기본값으로 시작.
+//! - 저장은 임시 파일에 쓴 뒤 바꿔치기 (도중에 꺼져도 파일이 깨지지 않게).
+
+use std::fs;
+use std::io;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::anim::SpeedParams;
+
+pub const FILE_NAME: &str = "config.toml";
+const BACKUP_NAME: &str = "config.bak";
+const CURRENT_VERSION: u32 = 1;
+
+/// 크기 배율 범위 (%) — 설정 창 슬라이더와 같다.
+pub const SCALE_MIN: u32 = 25;
+pub const SCALE_MAX: u32 = 300;
+
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Position {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(default)]
+pub struct Config {
+    pub version: u32,
+    /// 설정 폴더 안에 복사해 둔 캐릭터 파일 이름 (예: `character.gif`). 없으면 첫 실행 상태.
+    pub character: Option<String>,
+    /// 원본 대비 표시 크기 (%).
+    pub scale_percent: u32,
+    /// 캐릭터 창 왼쪽 위 화면 좌표. 없으면 주 모니터 오른쪽 아래.
+    pub position: Option<Position>,
+    pub base_rate: f64,
+    pub min_mult: f64,
+    pub max_mult: f64,
+    pub autostart: bool,
+    pub paused: bool,
+    pub locked: bool,
+    pub hidden: bool,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let speed = SpeedParams::default();
+        Self {
+            version: CURRENT_VERSION,
+            character: None,
+            scale_percent: 100,
+            position: None,
+            base_rate: speed.base_rate,
+            min_mult: speed.min_mult,
+            max_mult: speed.max_mult,
+            autostart: false,
+            paused: false,
+            locked: false,
+            hidden: false,
+        }
+    }
+}
+
+impl Config {
+    /// 범위를 벗어난 값을 고친다 (손으로 편집했거나 이전 버전에서 온 파일).
+    pub fn sanitized(mut self) -> Self {
+        let d = Config::default();
+        self.version = CURRENT_VERSION;
+        self.scale_percent = self.scale_percent.clamp(SCALE_MIN, SCALE_MAX);
+        if !(2.0..=10.0).contains(&self.base_rate) {
+            self.base_rate = d.base_rate;
+        }
+        if !(0.1..=1.0).contains(&self.min_mult) {
+            self.min_mult = d.min_mult;
+        }
+        if !(1.0..=6.0).contains(&self.max_mult) {
+            self.max_mult = d.max_mult;
+        }
+        if self.min_mult >= self.max_mult {
+            self.min_mult = d.min_mult;
+            self.max_mult = d.max_mult;
+        }
+        if let Some(name) = &self.character {
+            // 설정 폴더 안의 파일 이름만 허용 (경로 조작 방지)
+            let ok =
+                !name.is_empty() && !name.contains(['/', '\\', ':']) && name != "." && name != "..";
+            if !ok {
+                self.character = None;
+            }
+        }
+        self
+    }
+
+    pub fn speed(&self) -> SpeedParams {
+        SpeedParams {
+            base_rate: self.base_rate,
+            min_mult: self.min_mult,
+            max_mult: self.max_mult,
+        }
+    }
+}
+
+/// 불러온 결과에 덧붙는 정보.
+#[derive(Debug, PartialEq)]
+pub enum LoadNote {
+    Loaded,
+    /// 파일이 없었음 (처음 실행).
+    Missing,
+    /// 파일이 손상돼서 백업으로 옮기고 기본값으로 시작함.
+    Corrupt {
+        backup: Option<PathBuf>,
+    },
+}
+
+/// 설정 폴더. Windows `%APPDATA%\texter`, macOS `~/Library/Application Support/texter`.
+pub fn config_dir() -> Option<PathBuf> {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("APPDATA").map(|p| PathBuf::from(p).join("texter"))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        std::env::var_os("HOME").map(|h| {
+            PathBuf::from(h)
+                .join("Library")
+                .join("Application Support")
+                .join("texter")
+        })
+    }
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    {
+        std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config").join("texter"))
+    }
+}
+
+pub fn load(dir: &Path) -> (Config, LoadNote) {
+    let path = dir.join(FILE_NAME);
+    let text = match fs::read_to_string(&path) {
+        Ok(t) => t,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {
+            return (Config::default(), LoadNote::Missing)
+        }
+        Err(_) => return corrupt(dir, &path),
+    };
+    match toml::from_str::<Config>(&text) {
+        Ok(c) => (c.sanitized(), LoadNote::Loaded),
+        Err(_) => corrupt(dir, &path),
+    }
+}
+
+fn corrupt(dir: &Path, path: &Path) -> (Config, LoadNote) {
+    let backup = dir.join(BACKUP_NAME);
+    let backup = fs::rename(path, &backup).ok().map(|_| backup);
+    (Config::default(), LoadNote::Corrupt { backup })
+}
+
+pub fn save(dir: &Path, cfg: &Config) -> io::Result<()> {
+    fs::create_dir_all(dir)?;
+    let text = toml::to_string_pretty(cfg).map_err(io::Error::other)?;
+    let tmp = dir.join(format!("{FILE_NAME}.tmp"));
+    fs::write(&tmp, text)?;
+    fs::rename(&tmp, dir.join(FILE_NAME))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("texter-test-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        d
+    }
+
+    #[test]
+    fn missing_file_gives_defaults() {
+        let d = temp_dir("missing");
+        assert_eq!(load(&d), (Config::default(), LoadNote::Missing));
+    }
+
+    #[test]
+    fn save_and_load_round_trip() {
+        let d = temp_dir("roundtrip");
+        let cfg = Config {
+            character: Some("character.gif".into()),
+            scale_percent: 150,
+            position: Some(Position { x: -1200, y: 640 }),
+            base_rate: 6.5,
+            locked: true,
+            ..Config::default()
+        };
+        save(&d, &cfg).unwrap();
+        assert_eq!(load(&d), (cfg, LoadNote::Loaded));
+        assert!(!d.join("config.toml.tmp").exists());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn corrupt_file_is_backed_up() {
+        let d = temp_dir("corrupt");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join(FILE_NAME), "scale_percent = [이상한 값").unwrap();
+        let (cfg, note) = load(&d);
+        assert_eq!(cfg, Config::default());
+        assert_eq!(
+            note,
+            LoadNote::Corrupt {
+                backup: Some(d.join(BACKUP_NAME))
+            }
+        );
+        assert!(d.join(BACKUP_NAME).exists());
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn partial_file_fills_in_defaults() {
+        let d = temp_dir("partial");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join(FILE_NAME), "scale_percent = 80\n").unwrap();
+        let (cfg, _) = load(&d);
+        assert_eq!(cfg.scale_percent, 80);
+        assert_eq!(cfg.base_rate, 5.0);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn out_of_range_values_are_fixed() {
+        let c = Config {
+            scale_percent: 5000,
+            base_rate: 0.0,
+            min_mult: 2.0,
+            max_mult: 1.5,
+            character: Some("../../etc/passwd".into()),
+            ..Config::default()
+        }
+        .sanitized();
+        assert_eq!(c.scale_percent, SCALE_MAX);
+        assert_eq!(c.base_rate, 5.0);
+        assert!(c.min_mult < c.max_mult);
+        assert_eq!(c.character, None);
+    }
+}
