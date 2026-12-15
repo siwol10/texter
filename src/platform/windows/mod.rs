@@ -114,7 +114,6 @@ pub fn run() {
             DispatchMessageW(&msg);
         }
     }
-    with_app(|app| app.save_position());
 }
 
 fn start() -> Result<(), String> {
@@ -551,9 +550,13 @@ fn show_menu(hwnd: HWND) {
         MENU_RESET_POSITION => {
             with_app(|a| a.reset_position());
         }
-        MENU_EXIT => unsafe {
-            DestroyWindow(hwnd);
-        },
+        MENU_EXIT => {
+            // 창이 사라지기 전에 위치를 저장한다
+            with_app(|a| a.save_position());
+            unsafe {
+                DestroyWindow(hwnd);
+            }
+        }
         _ => {}
     }
 }
