@@ -1,7 +1,10 @@
 //! OS마다 다른 부분 (키 감지 · 캐릭터 창 · 트레이/메뉴 막대 · 설정 창 · 자동 실행).
 //! 실행 중인 OS에 맞는 모듈 하나만 컴파일된다.
+//!
+//! 개발용: `cargo check --features win-check` 로 Linux 에서도 Windows 코드를 컴파일 검사할 수 있다.
 
-#[cfg(target_os = "windows")]
+#[cfg(any(target_os = "windows", feature = "win-check"))]
+#[cfg_attr(not(target_os = "windows"), allow(dead_code))]
 mod windows;
 #[cfg(target_os = "windows")]
 pub use self::windows::run;

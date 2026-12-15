@@ -165,6 +165,25 @@ pub fn save(dir: &Path, cfg: &Config) -> io::Result<()> {
     fs::rename(&tmp, dir.join(FILE_NAME))
 }
 
+/// 캐릭터 파일을 설정 폴더에 `character.<확장자>` 로 복사한다 (원본을 옮기거나 지워도 유지).
+/// 이전 캐릭터 파일은 지운다. 설정에 넣을 파일 이름을 돌려준다.
+pub fn install_character(dir: &Path, bytes: &[u8], extension: &str) -> io::Result<String> {
+    fs::create_dir_all(dir)?;
+    let name = format!("character.{extension}");
+    let tmp = dir.join(format!("{name}.tmp"));
+    fs::write(&tmp, bytes)?;
+    fs::rename(&tmp, dir.join(&name))?;
+    for entry in fs::read_dir(dir)?.flatten() {
+        let file = entry.file_name();
+        if let Some(n) = file.to_str() {
+            if n.starts_with("character.") && n != name {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+    }
+    Ok(name)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -223,6 +242,22 @@ mod tests {
         let (cfg, _) = load(&d);
         assert_eq!(cfg.scale_percent, 80);
         assert_eq!(cfg.base_rate, 5.0);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn install_character_replaces_previous_file() {
+        let d = temp_dir("install");
+        assert_eq!(
+            install_character(&d, b"gif", "gif").unwrap(),
+            "character.gif"
+        );
+        assert_eq!(
+            install_character(&d, b"png", "png").unwrap(),
+            "character.png"
+        );
+        assert!(!d.join("character.gif").exists());
+        assert_eq!(fs::read(d.join("character.png")).unwrap(), b"png");
         fs::remove_dir_all(&d).unwrap();
     }
 

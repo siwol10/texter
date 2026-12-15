@@ -8,6 +8,16 @@ repository = "https://github.com/siwol10/texter"
 publish = false
 
 [dependencies]
+windows-sys = { version = "0.61", optional = true, features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
 image = { version = "0.25.6", default-features = false, features = ["gif", "png", "webp"] }
 serde = { version = "1.0.230", features = ["derive"] }
 toml = "1.0.7"
@@ -22,3 +32,19 @@ strip = true
 [dev-dependencies]
 image-webp = "0.2"
 png = "0.18"
+
+# Windows 계층. `win-check` 기능을 켜면 Linux 에서도 Windows 코드를 컴파일 검사할 수 있다 (개발용).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Gdi",
+    "Win32_Security",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Threading",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_WindowsAndMessaging",
+] }
+
+[features]
+win-check = ["dep:windows-sys"]
