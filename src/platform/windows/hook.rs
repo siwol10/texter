@@ -3,47 +3,77 @@
 //! 전용 스레드에 저수준 키보드 훅(`WH_KEYBOARD_LL`)을 건다. 훅 콜백이 느리면 Windows 가
 //! 훅을 떼어내므로, 콜백은 키 분류만 하고 바로 돌아간다. 타이핑으로 세는 키일 때만
 //! UI 스레드에 메시지 하나(`WM_TYPED`)를 보낸다. 어떤 키였는지는 보내지도 저장하지도 않는다.
+//!
+//! 일시정지 중에는 훅 자체를 떼어 키 감지를 멈춘다.
 
 use std::cell::RefCell;
 use std::ptr::null_mut;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
 
 use texter::core::keys::{windows_vk_kind, KeyFilter, Modifiers};
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, PostMessageW, SetWindowsHookExW, HC_ACTION, KBDLLHOOKSTRUCT, MSG,
-    WH_KEYBOARD_LL, WM_APP, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+    CallNextHookEx, GetMessageW, PostMessageW, PostThreadMessageW, SetWindowsHookExW,
+    UnhookWindowsHookEx, HC_ACTION, HHOOK, KBDLLHOOKSTRUCT, MSG, WH_KEYBOARD_LL, WM_APP,
+    WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
 };
 
 /// UI 스레드로 보내는 "타이핑 한 타" 메시지.
 pub const WM_TYPED: u32 = WM_APP + 1;
+const WM_HOOK_ENABLE: u32 = WM_APP + 50;
+const WM_HOOK_DISABLE: u32 = WM_APP + 51;
 
-/// 메시지를 받을 캐릭터 창 (스레드 사이에 넘기기 위해 정수로 보관).
+/// 메시지를 받을 창 (스레드 사이에 넘기기 위해 정수로 보관).
 static TARGET: AtomicUsize = AtomicUsize::new(0);
+static THREAD_ID: AtomicU32 = AtomicU32::new(0);
 
 thread_local! {
     static FILTER: RefCell<KeyFilter> = RefCell::new(KeyFilter::new());
 }
 
 /// 훅 스레드를 시작한다. 앱이 끝날 때까지 돈다.
-pub fn start(target: HWND) {
+pub fn start(target: HWND, enabled: bool) {
     TARGET.store(target as usize, Ordering::Release);
     std::thread::Builder::new()
         .name("texter-keyboard-hook".into())
-        .spawn(|| unsafe {
-            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), null_mut(), 0);
-            if hook.is_null() {
-                return;
-            }
+        .spawn(move || unsafe {
+            THREAD_ID.store(GetCurrentThreadId(), Ordering::Release);
+            let mut hook: HHOOK = if enabled { install() } else { null_mut() };
             // 저수준 훅은 이 스레드의 메시지 루프를 통해 호출된다
             let mut msg: MSG = std::mem::zeroed();
-            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
+            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {
+                match msg.message {
+                    WM_HOOK_ENABLE if hook.is_null() => hook = install(),
+                    WM_HOOK_DISABLE if !hook.is_null() => {
+                        UnhookWindowsHookEx(hook);
+                        hook = null_mut();
+                        FILTER.with(|f| f.borrow_mut().reset());
+                    }
+                    _ => {}
+                }
+            }
         })
         .ok();
+}
+
+/// 키 감지를 켜거나 끈다 (일시정지).
+pub fn set_enabled(on: bool) {
+    let tid = THREAD_ID.load(Ordering::Acquire);
+    if tid != 0 {
+        let msg = if on { WM_HOOK_ENABLE } else { WM_HOOK_DISABLE };
+        unsafe {
+            PostThreadMessageW(tid, msg, 0, 0);
+        }
+    }
+}
+
+unsafe fn install() -> HHOOK {
+    unsafe { SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), null_mut(), 0) }
 }
 
 unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {

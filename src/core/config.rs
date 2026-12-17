@@ -33,6 +33,8 @@ pub struct Config {
     pub version: u32,
     /// 설정 폴더 안에 복사해 둔 캐릭터 파일 이름 (예: `character.gif`). 없으면 첫 실행 상태.
     pub character: Option<String>,
+    /// 사용자가 고른 원래 파일 이름 (설정 창 표시용).
+    pub character_name: Option<String>,
     /// 원본 대비 표시 크기 (%).
     pub scale_percent: u32,
     /// 캐릭터 창 왼쪽 위 화면 좌표. 없으면 주 모니터 오른쪽 아래.
@@ -44,6 +46,8 @@ pub struct Config {
     pub paused: bool,
     pub locked: bool,
     pub hidden: bool,
+    /// 설정 창 왼쪽 위 화면 좌표 (마지막 위치 기억).
+    pub settings_position: Option<Position>,
 }
 
 impl Default for Config {
@@ -52,6 +56,7 @@ impl Default for Config {
         Self {
             version: CURRENT_VERSION,
             character: None,
+            character_name: None,
             scale_percent: 100,
             position: None,
             base_rate: speed.base_rate,
@@ -61,6 +66,7 @@ impl Default for Config {
             paused: false,
             locked: false,
             hidden: false,
+            settings_position: None,
         }
     }
 }
