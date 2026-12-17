@@ -31,9 +31,20 @@ if [ -n "${MACOS_CERT_P12:-}" ]; then
   security import "${RUNNER_TEMP:-/tmp}/texter-cert.p12" -k "$KC" -P "${MACOS_CERT_PASSWORD:-}" -T /usr/bin/codesign
   security set-key-partition-list -S apple-tool:,apple: -s -k "$KCPW" "$KC" > /dev/null
   security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
-  IDENTITY="$(security find-identity -p codesigning "$KC" | awk -F'"' '/"/ {print $2; exit}')"
-  codesign --force --sign "$IDENTITY" --keychain "$KC" --identifier com.siwol10.texter "$APP"
-  echo "서명: $IDENTITY"
+  # 자체 서명 인증서를 이 빌드 서버에서만 코드 서명용으로 신뢰하게 한다
+  openssl pkcs12 -in "${RUNNER_TEMP:-/tmp}/texter-cert.p12" -nokeys -clcerts -passin "pass:${MACOS_CERT_PASSWORD:-}" \
+    -out "${RUNNER_TEMP:-/tmp}/texter-cert.pem" 2>/dev/null \
+    || openssl pkcs12 -legacy -in "${RUNNER_TEMP:-/tmp}/texter-cert.p12" -nokeys -clcerts \
+         -passin "pass:${MACOS_CERT_PASSWORD:-}" -out "${RUNNER_TEMP:-/tmp}/texter-cert.pem"
+  sudo security add-trusted-cert -d -r trustRoot -p codeSign -k /Library/Keychains/System.keychain \
+    "${RUNNER_TEMP:-/tmp}/texter-cert.pem" || true
+  HASH="$(security find-identity -p codesigning "$KC" | awk '/\)/ {print $2; exit}')"
+  if [ -n "$HASH" ] && codesign --force --sign "$HASH" --keychain "$KC" --identifier com.siwol10.texter "$APP"; then
+    echo "서명: 자체 서명 인증서 ($HASH)"
+  else
+    echo "::warning::자체 서명 인증서로 서명하지 못해 임시 서명으로 대신합니다"
+    codesign --force --sign - --identifier com.siwol10.texter "$APP"
+  fi
 else
   codesign --force --sign - --identifier com.siwol10.texter "$APP"
   echo "서명: 임시(ad-hoc)"

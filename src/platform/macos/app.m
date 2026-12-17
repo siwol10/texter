@@ -661,15 +661,34 @@ static void roundBox(NSRect r, uint32_t fill, uint32_t border, CGFloat radius) {
     [self showPermissionWindow];
     if (!self.permTimer) {
         __weak TXApp *weak = self;
+        __block int grantedButFailing = 0;
         self.permTimer = [NSTimer scheduledTimerWithTimeInterval:1.5
                                                          repeats:YES
                                                            block:^(NSTimer *t) {
                                                              if ([weak startTap]) {
                                                                  [weak closePermissionWindow];
                                                                  [weak refreshSettings];
+                                                             } else if (CGPreflightListenEventAccess() &&
+                                                                        ++grantedButFailing == 3) {
+                                                                 // 허용됐는데도 감지를 시작할 수 없음: 다시 실행해야
+                                                                 // 적용되는 macOS 가 있다
+                                                                 [weak offerRelaunch];
                                                              }
                                                            }];
     }
+}
+
+- (void)offerRelaunch {
+    NSInteger pick = ask(NSAlertStyleInformational, @"권한을 적용하려면 texter를 다시 실행해야 해요.",
+                         @"입력 모니터링은 허용됐지만, 이 Mac에서는 다시 실행해야 적용돼요.",
+                         @[ @"다시 실행", @"나중에" ]);
+    if (pick != 0) return;
+    // 지금 실행 중인 texter 가 끝난 뒤에 새로 연다 (중복 실행 방지에 걸리지 않게)
+    NSTask *t = [NSTask new];
+    t.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
+    t.arguments = @[ @"-c", [NSString stringWithFormat:@"sleep 1; /usr/bin/open \"%@\"", NSBundle.mainBundle.bundlePath] ];
+    [t launchAndReturnError:nil];
+    [NSApp terminate:nil];
 }
 
 - (void)openPrivacySettings:(id)sender {
