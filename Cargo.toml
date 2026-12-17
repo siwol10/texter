@@ -11,6 +11,7 @@ publish = false
 windows-sys = { version = "0.61", optional = true, features = [
     "Win32_Foundation",
     "Win32_System_Registry",
+    "Win32_System_SystemInformation",
     "Win32_UI_Controls",
     "Win32_UI_Controls_Dialogs",
     "Win32_UI_Shell",
@@ -42,6 +43,7 @@ png = "0.18"
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
     "Win32_System_Registry",
+    "Win32_System_SystemInformation",
     "Win32_UI_Controls",
     "Win32_UI_Controls_Dialogs",
     "Win32_UI_Shell",
@@ -56,3 +58,7 @@ windows-sys = { version = "0.61", features = [
 
 [features]
 win-check = ["dep:windows-sys"]
+
+[build-dependencies]
+png = "0.18"
+winresource = "0.1"
