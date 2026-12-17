@@ -11,6 +11,9 @@ fn main() {
         let dir = env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR");
         let manifest = Path::new(&dir).join("packaging/windows/texter.exe.manifest");
         println!("cargo:rustc-link-arg-bins=/MANIFEST:EMBED");
-        println!("cargo:rustc-link-arg-bins=/MANIFESTINPUT:{}", manifest.display());
+        println!(
+            "cargo:rustc-link-arg-bins=/MANIFESTINPUT:{}",
+            manifest.display()
+        );
     }
 }
