@@ -411,7 +411,7 @@ pub unsafe extern "C" fn tx_image_probe(
             match e {
                 LoadError::Unsupported => 1,
                 LoadError::Corrupt(_) => 2,
-                LoadError::Empty => 3,
+                LoadError::Empty | LoadError::TooLarge => 3,
             }
         }
     }

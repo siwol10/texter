@@ -4,10 +4,10 @@ use std::ptr::null_mut;
 
 use windows_sys::Win32::Foundation::RECT;
 use windows_sys::Win32::Graphics::Gdi::{
-    AlphaBlend, CreateBitmap, CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush,
-    DeleteDC, DeleteObject, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
-    BI_RGB, BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS, DEFAULT_CHARSET, DIB_RGB_COLORS,
-    HBRUSH, HDC, HFONT, OUT_DEFAULT_PRECIS,
+    CreateBitmap, CreateCompatibleDC, CreateDIBSection, CreateFontW, CreateSolidBrush, DeleteDC,
+    DeleteObject, GdiAlphaBlend, SelectObject, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO,
+    BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, CLEARTYPE_QUALITY, CLIP_DEFAULT_PRECIS,
+    DEFAULT_CHARSET, DIB_RGB_COLORS, HBRUSH, HDC, HFONT, OUT_DEFAULT_PRECIS,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{CreateIconIndirect, HICON, ICONINFO};
 
@@ -93,7 +93,9 @@ pub fn draw_premultiplied(hdc: HDC, width: u32, height: u32, pixels: &[u8], dst:
                 SourceConstantAlpha: 255,
                 AlphaFormat: AC_SRC_ALPHA as u8,
             };
-            AlphaBlend(
+            // AlphaBlend(msimg32.dll) 대신 gdi32.dll 의 같은 함수: 시스템 보호 목록(KnownDLLs)에 없는
+            // DLL 을 불러오지 않아서, exe 옆에 같은 이름의 DLL 을 심어 두는 공격(DLL 하이재킹)을 피한다
+            GdiAlphaBlend(
                 hdc,
                 dst.left,
                 dst.top,

@@ -686,7 +686,8 @@ static void roundBox(NSRect r, uint32_t fill, uint32_t border, CGFloat radius) {
     // 지금 실행 중인 texter 가 끝난 뒤에 새로 연다 (중복 실행 방지에 걸리지 않게)
     NSTask *t = [NSTask new];
     t.executableURL = [NSURL fileURLWithPath:@"/bin/sh"];
-    t.arguments = @[ @"-c", [NSString stringWithFormat:@"sleep 1; /usr/bin/open \"%@\"", NSBundle.mainBundle.bundlePath] ];
+    // 경로는 셸 문장에 끼워 넣지 않고 별도 인자("$1")로 넘긴다 (경로에 특수문자가 있어도 안전)
+    t.arguments = @[ @"-c", @"sleep 1; exec /usr/bin/open \"$1\"", @"sh", NSBundle.mainBundle.bundlePath ];
     [t launchAndReturnError:nil];
     [NSApp terminate:nil];
 }

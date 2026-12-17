@@ -26,6 +26,7 @@ use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::PathBuf;
 use std::ptr::{null, null_mut};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use texter::core::anim::Phase;
@@ -68,8 +69,8 @@ const INSTANCE_MUTEX: &str = "Local\\texter.single-instance";
 const WM_SHOW_SETTINGS: u32 = WM_APP + 3;
 /// 설정 창을 다른 화면 배율로 다시 만든다.
 const WM_REOPEN_SETTINGS: u32 = WM_APP + 4;
-const WM_LOAD_PROBED: u32 = WM_APP + 5;
-const WM_LOAD_RENDERED: u32 = WM_APP + 6;
+/// 백그라운드 불러오기 작업이 끝났다는 알림 (내용은 [`LOAD_EVENTS`] 에 있다).
+const WM_LOAD_EVENT: u32 = WM_APP + 5;
 
 const MENU_SETTINGS: usize = 10;
 const MENU_PAUSE: usize = 11;
@@ -599,6 +600,32 @@ struct Rendered {
     anim: Result<Animation, String>,
 }
 
+enum LoadEvent {
+    Probed(Probed),
+    Rendered(Rendered),
+}
+
+/// 백그라운드 작업 결과를 UI 스레드로 넘기는 곳.
+/// 창 메시지에 포인터를 실어 보내지 않는다: 다른 프로그램이 같은 메시지를 보내더라도
+/// 메모리를 건드릴 수 없고, 꺼낼 결과가 없으면 아무 일도 일어나지 않는다.
+static LOAD_EVENTS: Mutex<Vec<LoadEvent>> = Mutex::new(Vec::new());
+
+fn send_load_event(main: usize, event: LoadEvent) {
+    if let Ok(mut q) = LOAD_EVENTS.lock() {
+        q.push(event);
+    }
+    unsafe {
+        PostMessageW(main as HWND, WM_LOAD_EVENT, 0, 0);
+    }
+}
+
+fn take_load_events() -> Vec<LoadEvent> {
+    LOAD_EVENTS
+        .lock()
+        .map(|mut q| std::mem::take(&mut *q))
+        .unwrap_or_default()
+}
+
 fn dialog_owner() -> HWND {
     let st = settings::HWND_CELL.with(Cell::get);
     if st.is_null() {
@@ -628,24 +655,14 @@ fn pick_file() {
                 Ok(info) => Ok((b, info)),
                 Err(e) => Err(e.to_string()),
             });
-        post_box(
+        send_load_event(
             main,
-            WM_LOAD_PROBED,
-            Probed {
+            LoadEvent::Probed(Probed {
                 source: path,
                 result,
-            },
+            }),
         );
     });
-}
-
-fn post_box<T>(hwnd: usize, msg: u32, value: T) {
-    let ptr = Box::into_raw(Box::new(value));
-    unsafe {
-        if PostMessageW(hwnd as HWND, msg, 0, ptr as isize) == 0 {
-            drop(Box::from_raw(ptr));
-        }
-    }
 }
 
 fn cancel_load() {
@@ -752,16 +769,15 @@ fn on_probed(p: Probed) {
     std::thread::spawn(move || {
         let (w, h) = image::display_size(info.width, info.height, scale, dpi_scale(dpi));
         let anim = image::render(&bytes, w, h).map_err(|e| e.to_string());
-        post_box(
+        send_load_event(
             main,
-            WM_LOAD_RENDERED,
-            Rendered {
+            LoadEvent::Rendered(Rendered {
                 source: p.source,
                 bytes,
                 info,
                 scale,
                 anim,
-            },
+            }),
         );
     });
 }
@@ -803,15 +819,16 @@ unsafe extern "system" fn main_wndproc(
             }
             return 0;
         }
-        WM_LOAD_PROBED => {
-            let p = unsafe { Box::from_raw(lparam as *mut Probed) };
-            on_probed(*p);
-            return 0;
-        }
-        WM_LOAD_RENDERED => {
-            let r = unsafe { Box::from_raw(lparam as *mut Rendered) };
-            if let Some(Some(err)) = with_app(|a| a.finish_load(*r)) {
-                message(&err);
+        WM_LOAD_EVENT => {
+            for event in take_load_events() {
+                match event {
+                    LoadEvent::Probed(p) => on_probed(p),
+                    LoadEvent::Rendered(r) => {
+                        if let Some(Some(err)) = with_app(|a| a.finish_load(r)) {
+                            message(&err);
+                        }
+                    }
+                }
             }
             return 0;
         }

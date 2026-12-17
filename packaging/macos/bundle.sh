@@ -23,6 +23,13 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/texter.icns"
 # 서명
 if [ -n "${MACOS_CERT_P12:-}" ]; then
   KC="${RUNNER_TEMP:-/tmp}/texter-signing.keychain-db"
+  # 보안: 서명이 끝나면 (실패해도) 인증서 · 비밀 키 파일과 임시 키체인을 지운다.
+  # 같은 작업의 뒤 단계(캐시 저장 등)가 비밀 키를 볼 수 없게 한다.
+  cleanup() {
+    rm -f "${RUNNER_TEMP:-/tmp}/texter-cert.p12" "${RUNNER_TEMP:-/tmp}/texter-cert.pem"
+    security delete-keychain "$KC" 2>/dev/null || true
+  }
+  trap cleanup EXIT
   KCPW="$(uuidgen)"
   security create-keychain -p "$KCPW" "$KC"
   security set-keychain-settings -lut 21600 "$KC"

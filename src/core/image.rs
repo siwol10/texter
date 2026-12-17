@@ -21,6 +21,8 @@ pub const INITIAL_MAX_SIDE: u32 = 256;
 pub const MAX_DISPLAY_SIDE: u32 = 1024;
 /// 프레임 데이터가 이보다 크면 설정 창에서 경고한다.
 pub const WARN_BYTES: u64 = 64 * 1024 * 1024;
+/// 프레임 데이터 절대 상한. 넘으면 그리지 않고 오류로 돌려준다 (메모리가 바닥나 앱이 꺼지는 것 방지).
+pub const MAX_BYTES: u64 = 1024 * 1024 * 1024;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Format {
@@ -99,6 +101,8 @@ pub enum LoadError {
     Corrupt(String),
     /// 프레임이 하나도 없음.
     Empty,
+    /// 프레임 데이터가 [`MAX_BYTES`] 를 넘음.
+    TooLarge,
 }
 
 impl std::fmt::Display for LoadError {
@@ -107,6 +111,7 @@ impl std::fmt::Display for LoadError {
             LoadError::Unsupported => write!(f, "지원하지 않는 형식"),
             LoadError::Corrupt(e) => write!(f, "손상된 파일: {e}"),
             LoadError::Empty => write!(f, "프레임이 없음"),
+            LoadError::TooLarge => write!(f, "너무 큼 (프레임 데이터가 1GB를 넘음)"),
         }
     }
 }
@@ -151,7 +156,11 @@ pub fn render(bytes: &[u8], width: u32, height: u32) -> Result<Animation, LoadEr
     let format = detect(bytes)?;
     let (width, height) = (width.max(1), height.max(1));
     let mut frames = Vec::new();
+    let per_frame = frame_bytes(width, height, 1);
     for_each_frame(bytes, format, &mut |img, delay| {
+        if per_frame * (frames.len() as u64 + 1) > MAX_BYTES {
+            return Err(LoadError::TooLarge);
+        }
         frames.push(Frame {
             pixels: to_display_pixels(img, width, height),
             delay,
@@ -459,6 +468,18 @@ mod tests {
         let mut bytes = gif(&[RED, GREEN], &[50, 50]);
         bytes.truncate(bytes.len() / 2);
         assert!(matches!(probe(&bytes), Err(LoadError::Corrupt(_))));
+    }
+
+    #[test]
+    fn refuses_to_render_beyond_memory_limit() {
+        // 프레임 하나가 1GB 를 넘는 크기: 첫 프레임에서 바로 거절 (그리지 않음)
+        assert!(frame_bytes(16385, 16384, 1) > MAX_BYTES);
+        let bytes = gif(&[RED, GREEN], &[50, 50]);
+        assert_eq!(
+            render(&bytes, 16385, 16384).unwrap_err(),
+            LoadError::TooLarge
+        );
+        assert!(render(&bytes, 64, 64).is_ok()); // 작게는 괜찮음
     }
 
     #[test]
