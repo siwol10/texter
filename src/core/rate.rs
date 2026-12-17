@@ -9,8 +9,12 @@
 
 use std::time::Duration;
 
-/// 평활 시간 상수. 클수록 부드럽고 느리게 반응한다. (확인 B 이후 조정 가능)
-pub const TAU_SECS: f64 = 0.5;
+/// 평활 시간 상수. 클수록 부드럽고 느리게 반응한다. (확인 B 피드백으로 0.5 → 0.35)
+pub const TAU_SECS: f64 = 0.35;
+/// 쉬다가 치기 시작할 때의 시작 타속. 가장 느린 속도에서 출발하지 않도록 (확인 B 피드백).
+pub const START_RATE: f64 = 4.0;
+/// 이보다 오래 쉬었다가 친 키는 "새로 치기 시작"으로 본다.
+const RESTART_GAP_SECS: f64 = 1.5;
 /// 순간 타속 계산 시 간격의 하한 (동시에 눌린 키로 값이 튀는 것 방지).
 const MIN_DT_SECS: f64 = 0.03;
 
@@ -32,7 +36,8 @@ impl RateEstimator {
     /// 셀 키 하나가 들어옴.
     pub fn on_key(&mut self, now: Time) {
         self.rate = match self.last {
-            None => 0.0,
+            None => START_RATE,
+            Some(last) if secs(now.saturating_sub(last)) > RESTART_GAP_SECS => START_RATE,
             Some(last) => {
                 let gap = secs(now.saturating_sub(last));
                 let dt = gap.max(MIN_DT_SECS);
@@ -121,12 +126,12 @@ mod tests {
     }
 
     #[test]
-    fn first_key_and_long_pause_start_low() {
+    fn first_key_and_long_pause_start_at_start_rate() {
         let mut r = RateEstimator::new();
         r.on_key(ms(0));
-        assert_eq!(r.current(ms(0)), 0.0);
+        assert_eq!(r.current(ms(0)), START_RATE);
         r.on_key(ms(10_000)); // 10초 쉬고 한 타
-        assert!(r.current(ms(10_000)) < 0.2);
+        assert_eq!(r.current(ms(10_000)), START_RATE);
     }
 
     #[test]

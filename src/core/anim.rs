@@ -32,9 +32,10 @@ pub struct SpeedParams {
 impl Default for SpeedParams {
     fn default() -> Self {
         Self {
-            base_rate: 5.0,
-            min_mult: 0.5,
-            max_mult: 3.0,
+            // 확인 B 피드백: 전체 속도 2배 (기준 5 → 2.5타/초, 범위 0.5~3 → 1~6배)
+            base_rate: 2.5,
+            min_mult: 1.0,
+            max_mult: 6.0,
         }
     }
 }
@@ -104,8 +105,10 @@ impl Animator {
         self.delays.len() > 1
     }
 
-    /// 셀 키 입력. `mult` 는 [`SpeedParams::multiplier`] 결과.
-    /// 표시할 프레임이 바뀌면 `true` (현재는 시작 시 이미 첫 프레임이므로 항상 `false`).
+    /// 셀 키 입력. `mult` 는 [`SpeedParams::multiplier`] 결과. 표시할 프레임이 바뀌면 `true`.
+    ///
+    /// 대기 중이면 첫 프레임(이미 화면에 있는 멈춘 모습) 다음 프레임을 바로 보여줘서
+    /// 키를 누르자마자 반응한다 (확인 B 피드백).
     pub fn on_key(&mut self, now: Time, mult: f64) -> bool {
         self.last_key = Some(now);
         if !self.is_animated() {
@@ -114,13 +117,16 @@ impl Animator {
         match self.phase {
             Phase::Idle => {
                 self.phase = Phase::Playing;
-                self.frame = 0;
-                self.next_at = Some(now + self.scaled(0, mult));
+                self.frame = 1;
+                self.next_at = Some(now + self.scaled(1, mult));
+                true
             }
-            Phase::Finishing => self.phase = Phase::Playing,
-            Phase::Playing => {}
+            Phase::Finishing => {
+                self.phase = Phase::Playing;
+                false
+            }
+            Phase::Playing => false,
         }
-        false
     }
 
     /// 타이머가 울림. 표시할 프레임이 바뀌면 `true`.
@@ -208,14 +214,15 @@ mod tests {
     }
 
     #[test]
-    fn key_starts_from_first_frame() {
+    fn key_responds_immediately_with_next_frame() {
         let mut a = anim(8);
-        a.on_key(ms(1000), 1.0);
+        assert!(a.on_key(ms(1000), 1.0)); // 바로 프레임이 바뀜
         assert_eq!(a.phase(), Phase::Playing);
-        assert_eq!(a.frame(), 0);
+        assert_eq!(a.frame(), 1);
         assert_eq!(a.next_deadline(), Some(ms(1100)));
         a.on_timer(ms(1100), 1.0);
-        assert_eq!(a.frame(), 1);
+        assert_eq!(a.frame(), 2);
+        assert!(!a.on_key(ms(1150), 1.0)); // 재생 중 키는 프레임을 바꾸지 않음
     }
 
     #[test]
@@ -223,7 +230,7 @@ mod tests {
         let mut a = anim(8);
         a.on_key(ms(0), 1.0);
         assert!(!a.on_timer(ms(50), 1.0));
-        assert_eq!(a.frame(), 0);
+        assert_eq!(a.frame(), 1);
     }
 
     #[test]
@@ -264,7 +271,7 @@ mod tests {
         a.on_key(ms(0), 1.0);
         run_until(&mut a, ms(500), 1.0);
         assert_eq!(a.phase(), Phase::Playing);
-        assert_eq!(a.frame(), 5);
+        assert_eq!(a.frame(), 6);
     }
 
     #[test]
@@ -334,9 +341,10 @@ mod tests {
     #[test]
     fn multiplier_is_clamped() {
         let p = SpeedParams::default();
-        assert_eq!(p.multiplier(0.0), 0.5);
-        assert_eq!(p.multiplier(5.0), 1.0);
-        assert_eq!(p.multiplier(10.0), 2.0);
-        assert_eq!(p.multiplier(100.0), 3.0);
+        assert_eq!(p.multiplier(0.0), 1.0);
+        assert_eq!(p.multiplier(2.5), 1.0);
+        assert_eq!(p.multiplier(5.0), 2.0);
+        assert_eq!(p.multiplier(10.0), 4.0);
+        assert_eq!(p.multiplier(100.0), 6.0);
     }
 }

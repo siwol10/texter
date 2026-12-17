@@ -14,7 +14,8 @@ use super::anim::SpeedParams;
 
 pub const FILE_NAME: &str = "config.toml";
 const BACKUP_NAME: &str = "config.bak";
-const CURRENT_VERSION: u32 = 1;
+/// 2: 확인 B 피드백으로 속도 기본값 변경 (5타/초 · 0.5~3배 → 2.5타/초 · 1~6배).
+const CURRENT_VERSION: u32 = 2;
 
 /// 크기 배율 범위 (%) — 설정 창 슬라이더와 같다.
 pub const SCALE_MIN: u32 = 25;
@@ -68,6 +69,12 @@ impl Config {
     /// 범위를 벗어난 값을 고친다 (손으로 편집했거나 이전 버전에서 온 파일).
     pub fn sanitized(mut self) -> Self {
         let d = Config::default();
+        // 버전 1 에서 기본값을 그대로 쓰던 경우 새 기본값으로 옮긴다 (직접 바꾼 값은 유지)
+        if self.version < 2 && (self.base_rate, self.min_mult, self.max_mult) == (5.0, 0.5, 3.0) {
+            self.base_rate = d.base_rate;
+            self.min_mult = d.min_mult;
+            self.max_mult = d.max_mult;
+        }
         self.version = CURRENT_VERSION;
         self.scale_percent = self.scale_percent.clamp(SCALE_MIN, SCALE_MAX);
         if !(2.0..=10.0).contains(&self.base_rate) {
@@ -241,7 +248,7 @@ mod tests {
         fs::write(d.join(FILE_NAME), "scale_percent = 80\n").unwrap();
         let (cfg, _) = load(&d);
         assert_eq!(cfg.scale_percent, 80);
-        assert_eq!(cfg.base_rate, 5.0);
+        assert_eq!(cfg.base_rate, 2.5);
         fs::remove_dir_all(&d).unwrap();
     }
 
@@ -262,6 +269,21 @@ mod tests {
     }
 
     #[test]
+    fn version_1_default_speed_is_migrated() {
+        let d = temp_dir("migrate");
+        fs::create_dir_all(&d).unwrap();
+        let v1 = "version = 1\nbase_rate = 5.0\nmin_mult = 0.5\nmax_mult = 3.0\n";
+        fs::write(d.join(FILE_NAME), v1).unwrap();
+        let (cfg, _) = load(&d);
+        assert_eq!((cfg.base_rate, cfg.min_mult, cfg.max_mult), (2.5, 1.0, 6.0));
+        assert_eq!(cfg.version, 2);
+        // 직접 바꾼 값은 그대로
+        fs::write(d.join(FILE_NAME), "version = 1\nbase_rate = 7.0\n").unwrap();
+        assert_eq!(load(&d).0.base_rate, 7.0);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
     fn out_of_range_values_are_fixed() {
         let c = Config {
             scale_percent: 5000,
@@ -273,7 +295,7 @@ mod tests {
         }
         .sanitized();
         assert_eq!(c.scale_percent, SCALE_MAX);
-        assert_eq!(c.base_rate, 5.0);
+        assert_eq!(c.base_rate, 2.5);
         assert!(c.min_mult < c.max_mult);
         assert_eq!(c.character, None);
     }
