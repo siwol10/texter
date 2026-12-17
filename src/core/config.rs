@@ -17,6 +17,11 @@ const BACKUP_NAME: &str = "config.bak";
 /// 2: 확인 B 피드백으로 속도 기본값 변경 (5타/초 · 0.5~3배 → 2.5타/초 · 1~6배).
 const CURRENT_VERSION: u32 = 2;
 
+/// 최소 · 최대 재생 배율로 쓸 수 있는 범위 (설정 창 고급 설정과 같다).
+/// 확인 B 에서 기본 속도를 2배로 올리면서 넓힘 (0.1~1 → 0.1~3, 1~6 → 1~10).
+pub const MIN_MULT_RANGE: std::ops::RangeInclusive<f64> = 0.1..=3.0;
+pub const MAX_MULT_RANGE: std::ops::RangeInclusive<f64> = 1.0..=10.0;
+
 /// 크기 배율 범위 (%) — 설정 창 슬라이더와 같다.
 pub const SCALE_MIN: u32 = 25;
 pub const SCALE_MAX: u32 = 300;
@@ -86,10 +91,10 @@ impl Config {
         if !(2.0..=10.0).contains(&self.base_rate) {
             self.base_rate = d.base_rate;
         }
-        if !(0.1..=1.0).contains(&self.min_mult) {
+        if !MIN_MULT_RANGE.contains(&self.min_mult) {
             self.min_mult = d.min_mult;
         }
-        if !(1.0..=6.0).contains(&self.max_mult) {
+        if !MAX_MULT_RANGE.contains(&self.max_mult) {
             self.max_mult = d.max_mult;
         }
         if self.min_mult >= self.max_mult {
@@ -295,7 +300,7 @@ mod tests {
             scale_percent: 5000,
             base_rate: 0.0,
             min_mult: 2.0,
-            max_mult: 1.5,
+            max_mult: 1.5, // 둘 다 범위 안이지만 최소 ≥ 최대
             character: Some("../../etc/passwd".into()),
             ..Config::default()
         }

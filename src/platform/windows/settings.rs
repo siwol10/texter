@@ -10,7 +10,7 @@ use std::cell::Cell;
 use std::ptr::{null, null_mut};
 
 use texter::core::anim::Phase;
-use texter::core::config::{Position, SCALE_MAX, SCALE_MIN};
+use texter::core::config::{Position, MAX_MULT_RANGE, MIN_MULT_RANGE, SCALE_MAX, SCALE_MIN};
 use texter::core::image;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
@@ -29,7 +29,7 @@ use windows_sys::Win32::UI::Controls::{
 use windows_sys::Win32::UI::HiDpi::{
     AdjustWindowRectExForDpi, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
 };
-use windows_sys::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, SetFocus};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{EnableWindow, GetFocus, SetFocus};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DefWindowProcW, DestroyWindow, GetDlgCtrlID, GetDlgItem, GetWindowRect,
     GetWindowTextW, KillTimer, LoadCursorW, PostMessageW, RegisterClassExW, SendMessageW,
@@ -72,6 +72,7 @@ const TBS_NOTICKS: u32 = 0x10;
 const TBM_GETPOS: u32 = 0x400;
 const BN_CLICKED: u32 = 0;
 const EN_KILLFOCUS: u32 = 0x200;
+const EN_CHANGE: u32 = 0x300;
 const IDOK: i32 = 1;
 const IDCANCEL: i32 = 2;
 
@@ -569,7 +570,7 @@ impl Settings {
         self.button(ID_ADV, "고급 설정 ▾", (352, 312, 120, 26));
         self.label(
             ID_MIN_CAP,
-            "가장 느릴 때 (배)",
+            "가장 느릴 때 (0.1~3배)",
             (352, 346, 176, 16),
             Font::Small,
         );
@@ -584,7 +585,7 @@ impl Settings {
         );
         self.label(
             ID_MAX_CAP,
-            "가장 빠를 때 (배)",
+            "가장 빠를 때 (1~10배)",
             (548, 346, 176, 16),
             Font::Small,
         );
@@ -1127,8 +1128,11 @@ pub fn refresh_all(app: &App) {
     }
     st.set_text(ID_MIN_LABEL, &format!("{}배", fmt_num(cfg.min_mult)));
     st.set_text(ID_MAX_LABEL, &format!("{}배", fmt_num(cfg.max_mult)));
-    st.set_text(ID_MIN, &fmt_num(cfg.min_mult));
-    st.set_text(ID_MAX, &fmt_num(cfg.max_mult));
+    // 입력 중인 칸은 건드리지 않는다 (치는 도중에 글자가 바뀌지 않게)
+    let focus = unsafe { GetFocus() };
+    if focus != st.item(ID_MIN) && focus != st.item(ID_MAX) {
+        refresh_mult_edits(app);
+    }
 
     // 일반
     st.set_text(ID_AUTO_WORD, if cfg.autostart { "켬" } else { "끔" });
@@ -1205,9 +1209,11 @@ fn on_command(app: &mut App, id: i32, code: u32) -> Option<Deferred> {
         (ID_PAUSE, BN_CLICKED) => app.set_paused(!app.cfg.paused),
         (ID_DEFAULTS, BN_CLICKED) => app.reset_defaults(),
         (ID_GITHUB, _) => return Some(Deferred::OpenUrl(GITHUB_URL)),
-        (ID_MIN | ID_MAX, EN_KILLFOCUS) => apply_mult_edits(app),
+        // 치는 즉시 적용, 칸을 벗어나거나 Enter 를 누르면 잘못된 값은 되돌린다
+        (ID_MIN | ID_MAX, EN_CHANGE) => apply_mult_edits(app, false),
+        (ID_MIN | ID_MAX, EN_KILLFOCUS) => apply_mult_edits(app, true),
         (IDOK, _) => {
-            apply_mult_edits(app);
+            apply_mult_edits(app, true);
             if let Some(st) = &app.settings {
                 unsafe {
                     SetFocus(st.item(ID_TEST));
@@ -1229,19 +1235,28 @@ fn read_number(st: &Settings, id: i32) -> Option<f64> {
         .ok()
 }
 
-/// 고급 설정의 최소 · 최대 배율. 범위를 벗어나면 원래 값으로 되돌린다.
-fn apply_mult_edits(app: &mut App) {
+fn refresh_mult_edits(app: &App) {
+    if let Some(st) = &app.settings {
+        st.set_text(ID_MIN, &fmt_num(app.cfg.min_mult));
+        st.set_text(ID_MAX, &fmt_num(app.cfg.max_mult));
+    }
+}
+
+/// 고급 설정의 최소 · 최대 배율. 두 칸이 모두 범위 안이고 최소 < 최대일 때만 적용한다.
+/// `finished` 이면 (칸을 벗어남 · Enter) 적용되지 않은 칸을 지금 값으로 되돌린다.
+fn apply_mult_edits(app: &mut App, finished: bool) {
     let Some(st) = &app.settings else { return };
-    let min = read_number(st, ID_MIN).filter(|v| (0.1..=1.0).contains(v));
-    let max = read_number(st, ID_MAX).filter(|v| (1.0..=6.0).contains(v));
-    let (min, max) = (
-        min.unwrap_or(app.cfg.min_mult),
-        max.unwrap_or(app.cfg.max_mult),
-    );
-    if min < max {
-        app.set_speed(app.cfg.base_rate, min, max);
-    } else {
-        refresh_all(app);
+    let min = read_number(st, ID_MIN).filter(|v| MIN_MULT_RANGE.contains(v));
+    let max = read_number(st, ID_MAX).filter(|v| MAX_MULT_RANGE.contains(v));
+    if let (Some(min), Some(max)) = (min, max) {
+        let changed =
+            (min - app.cfg.min_mult).abs() > 1e-9 || (max - app.cfg.max_mult).abs() > 1e-9;
+        if min < max && changed {
+            app.set_speed(app.cfg.base_rate, min, max);
+        }
+    }
+    if finished {
+        refresh_mult_edits(app);
     }
 }
 
