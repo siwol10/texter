@@ -65,7 +65,7 @@
 
 | 용도 | Windows | macOS | 공통 |
 |---|---|---|---|
-| OS API 호출 | `windows` (Microsoft 공식 Rust 바인딩) | `objc2`, `objc2-app-kit`, `objc2-quartz-core`, `core-graphics` | — |
+| OS API 호출 | `windows-sys` (Microsoft 공식 Rust 바인딩) | Objective-C(AppKit · CoreGraphics) 얇은 계층 `app.m` + Rust 코어 C 인터페이스 `ffi.rs` (8단계에서 변경: 컴파일 검사 · 유지보수가 쉬운 쪽으로) | — |
 | 이미지 디코딩 | — | — | `image` (gif · png(APNG) · webp 기능만 켬) |
 | 리사이즈 | — | — | `fast_image_resize` 또는 `image`의 Lanczos3 |
 | 설정 파일 | — | — | `serde` + `toml` |
@@ -342,7 +342,7 @@ texter/
 
 ✅ 표시는 **사용자(또는 Mac 테스터) 확인이 필요한 지점**입니다. 확인이 끝나야 다음 단계로 넘어갑니다.
 
-**진행 상황 (2026-12-17)**: 1~6단계 완료 (확인 A · B · C 통과, 확인 B 피드백으로 속도 2배 · 첫 반응 개선). 7단계 완료 (키보드 훅 감시, exe 아이콘 · 버전 정보, 배포 자동화 초안) → 확인 D 대기.
+**진행 상황 (2026-12-17)**: 1~6단계 완료 (확인 A · B · C 통과, 확인 B 피드백으로 속도 2배 · 첫 반응 개선). 7단계 완료 (키보드 훅 감시, exe 아이콘 · 버전 정보, 배포 자동화 초안), 확인 D 통과 (고급 설정 배율 범위 확대: 최소 0.1~3배 · 최대 1~10배). 8단계 macOS 버전 완료 → 확인 E (Mac 테스터) 대기.
 
 | 단계 | 할 일 | 담당 | 끝났다고 보는 기준 |
 |---|---|---|---|
