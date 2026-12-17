@@ -40,14 +40,14 @@ if [ -n "${MACOS_CERT_P12:-}" ]; then
     "${RUNNER_TEMP:-/tmp}/texter-cert.pem" || true
   HASH="$(security find-identity -p codesigning "$KC" | awk '/\)/ {print $2; exit}')"
   if [ -n "$HASH" ] && codesign --force --sign "$HASH" --keychain "$KC" --identifier com.siwol10.texter "$APP"; then
-    echo "서명: 자체 서명 인증서 ($HASH)"
+    echo "::notice::Mac 서명: 자체 서명 인증서 ($HASH)"
   else
     echo "::warning::자체 서명 인증서로 서명하지 못해 임시 서명으로 대신합니다"
     codesign --force --sign - --identifier com.siwol10.texter "$APP"
   fi
 else
   codesign --force --sign - --identifier com.siwol10.texter "$APP"
-  echo "서명: 임시(ad-hoc)"
+  echo "::notice::Mac 서명: 임시(ad-hoc) — 비밀값 MACOS_CERT_P12 없음"
 fi
 codesign --display --verbose=2 "$APP" 2>&1 | grep -E "Identifier|Authority|Signature" || true
 
