@@ -1,0 +1,85 @@
+//! 전역 키 감지 (PLAN.md §5.1, §4.1).
+//!
+//! 전용 스레드에 저수준 키보드 훅(`WH_KEYBOARD_LL`)을 건다. 훅 콜백이 느리면 Windows 가
+//! 훅을 떼어내므로, 콜백은 키 분류만 하고 바로 돌아간다. 타이핑으로 세는 키일 때만
+//! UI 스레드에 메시지 하나(`WM_TYPED`)를 보낸다. 어떤 키였는지는 보내지도 저장하지도 않는다.
+
+use std::cell::RefCell;
+use std::ptr::null_mut;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+use texter::core::keys::{windows_vk_kind, KeyFilter, Modifiers};
+
+use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, WPARAM};
+use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+    GetAsyncKeyState, VK_CONTROL, VK_LWIN, VK_MENU, VK_RWIN,
+};
+use windows_sys::Win32::UI::WindowsAndMessaging::{
+    CallNextHookEx, GetMessageW, PostMessageW, SetWindowsHookExW, HC_ACTION, KBDLLHOOKSTRUCT, MSG,
+    WH_KEYBOARD_LL, WM_APP, WM_KEYDOWN, WM_KEYUP, WM_SYSKEYDOWN, WM_SYSKEYUP,
+};
+
+/// UI 스레드로 보내는 "타이핑 한 타" 메시지.
+pub const WM_TYPED: u32 = WM_APP + 1;
+
+/// 메시지를 받을 캐릭터 창 (스레드 사이에 넘기기 위해 정수로 보관).
+static TARGET: AtomicUsize = AtomicUsize::new(0);
+
+thread_local! {
+    static FILTER: RefCell<KeyFilter> = RefCell::new(KeyFilter::new());
+}
+
+/// 훅 스레드를 시작한다. 앱이 끝날 때까지 돈다.
+pub fn start(target: HWND) {
+    TARGET.store(target as usize, Ordering::Release);
+    std::thread::Builder::new()
+        .name("texter-keyboard-hook".into())
+        .spawn(|| unsafe {
+            let hook = SetWindowsHookExW(WH_KEYBOARD_LL, Some(hook_proc), null_mut(), 0);
+            if hook.is_null() {
+                return;
+            }
+            // 저수준 훅은 이 스레드의 메시지 루프를 통해 호출된다
+            let mut msg: MSG = std::mem::zeroed();
+            while GetMessageW(&mut msg, null_mut(), 0, 0) > 0 {}
+        })
+        .ok();
+}
+
+unsafe extern "system" fn hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code == HC_ACTION as i32 && lparam != 0 {
+        let info = unsafe { &*(lparam as *const KBDLLHOOKSTRUCT) };
+        let vk = info.vkCode as u16;
+        let msg = wparam as u32;
+        let typed = FILTER.with(|f| {
+            let mut f = f.borrow_mut();
+            match msg {
+                WM_KEYDOWN | WM_SYSKEYDOWN => {
+                    f.key_down(vk, windows_vk_kind(vk), modifiers(), None)
+                }
+                WM_KEYUP | WM_SYSKEYUP => {
+                    f.key_up(vk);
+                    false
+                }
+                _ => false,
+            }
+        });
+        if typed {
+            let target = TARGET.load(Ordering::Acquire) as HWND;
+            unsafe {
+                PostMessageW(target, WM_TYPED, 0, 0);
+            }
+        }
+    }
+    unsafe { CallNextHookEx(null_mut(), code, wparam, lparam) }
+}
+
+/// 지금 눌려 있는 단축키용 수정 키 (Ctrl · Alt · Win).
+fn modifiers() -> Modifiers {
+    let down = |vk: u16| unsafe { GetAsyncKeyState(i32::from(vk)) } as u16 & 0x8000 != 0;
+    Modifiers {
+        ctrl: down(VK_CONTROL),
+        alt: down(VK_MENU),
+        meta: down(VK_LWIN) || down(VK_RWIN),
+    }
+}

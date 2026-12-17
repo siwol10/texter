@@ -3,6 +3,7 @@
 //! - `surface`   : 레이어드 창에 프레임 그리기                  — 4단계
 //! - 캐릭터 창   : 투명한 항상 위 창, 드래그 이동, 위치 저장     — 4단계 (이 파일)
 //! - `hook`      : 저수준 키보드 훅 (전용 스레드)               — 5단계
+//! - 타이핑 반응 : 타속 → 재생 배율, 0.6초 멈춤                 — 5단계 (이 파일)
 //! - `tray`      : 알림 영역 아이콘과 메뉴                      — 6단계
 //! - `settings`  : 설정 창 (열 때 생성, 닫으면 해제)            — 6단계
 //! - `autostart` : 시작 시 자동 실행 (HKCU Run)                 — 6단계
@@ -10,6 +11,7 @@
 //! 모든 창 처리는 UI 스레드 하나에서 한다. 창 프로시저는 다시 들어올 수 있으므로
 //! (메뉴 · 캡처 해제 등) 앱 상태를 빌린 채로 Windows API 의 모달 루프를 부르지 않는다.
 
+mod hook;
 mod surface;
 
 use std::cell::RefCell;
@@ -21,6 +23,7 @@ use std::time::Instant;
 use texter::core::anim::Animator;
 use texter::core::config::{self, Config, Position};
 use texter::core::image::{self, Animation, Info};
+use texter::core::rate::RateEstimator;
 
 use windows_sys::Win32::Foundation::{
     GetLastError, ERROR_ALREADY_EXISTS, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
@@ -70,6 +73,7 @@ struct App {
     info: Info,
     anim: Animation,
     animator: Animator,
+    rate: RateEstimator,
     surface: Surface,
     dpi: u32,
     start: Instant,
@@ -159,6 +163,7 @@ fn start() -> Result<(), String> {
         info,
         anim,
         animator,
+        rate: RateEstimator::new(),
         surface,
         dpi,
         start: Instant::now(),
@@ -166,6 +171,7 @@ fn start() -> Result<(), String> {
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
     with_app(|app| app.save_position());
+    hook::start(hwnd);
     Ok(())
 }
 
@@ -313,15 +319,34 @@ impl App {
         }
     }
 
-    // ---- 애니메이션 ----
+    // ---- 타이핑 반응 · 애니메이션 ----
+
+    /// 지금 타속에 맞는 재생 배율.
+    fn multiplier(&self, now: std::time::Duration) -> f64 {
+        self.cfg.speed().multiplier(self.rate.current(now))
+    }
+
+    /// 다른 프로그램을 포함해 어디서든 셀 키가 눌렸다.
+    fn on_typed(&mut self) {
+        if self.cfg.paused {
+            return;
+        }
+        let now = self.now();
+        self.rate.on_key(now);
+        let mult = self.multiplier(now);
+        if self.animator.on_key(now, mult) {
+            self.present_current(None);
+        }
+        self.schedule();
+    }
 
     fn on_timer(&mut self) {
         unsafe {
             KillTimer(self.hwnd, TIMER_ANIM);
         }
-        // 5단계에서 타속에 따른 배율로 바뀐다
-        let mult = 1.0;
-        if self.animator.on_timer(self.now(), mult) {
+        let now = self.now();
+        let mult = self.multiplier(now);
+        if self.animator.on_timer(now, mult) {
             self.present_current(None);
         }
         self.schedule();
@@ -495,6 +520,10 @@ unsafe extern "system" fn wndproc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: 
         }
         WM_RBUTTONUP => {
             show_menu(hwnd);
+            return 0;
+        }
+        hook::WM_TYPED => {
+            with_app(|a| a.on_typed());
             return 0;
         }
         WM_TIMER if wparam == TIMER_ANIM => {
