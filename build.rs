@@ -1,3 +1,5 @@
+//! macOS 빌드: Objective-C 계층(src/platform/macos/app.m)을 컴파일해 링크한다.
+//!
 //! Windows 빌드에서 exe 에 넣는 것:
 //! - 매니페스트 (packaging/windows/texter.exe.manifest): 공용 컨트롤 6, 모니터별 DPI
 //! - 아이콘: 앱이 트레이에 쓰는 것과 같은 임시 노란 아이콘 (src/core/icon.rs 로 그림, 결정 #26)
@@ -17,8 +19,14 @@ const ICON_SIZES: [u32; 8] = [16, 20, 24, 32, 40, 48, 64, 256];
 fn main() {
     println!("cargo:rerun-if-changed=packaging/windows/texter.exe.manifest");
     println!("cargo:rerun-if-changed=src/core/icon.rs");
+    println!("cargo:rerun-if-changed=src/platform/macos/app.m");
+    println!("cargo:rerun-if-changed=src/platform/macos/texter_core.h");
     let os = env::var("CARGO_CFG_TARGET_OS").unwrap_or_default();
     let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    if os == "macos" {
+        build_macos();
+        return;
+    }
     if os != "windows" || target_env != "msvc" {
         return;
     }
@@ -41,6 +49,25 @@ fn main() {
         .set("LegalCopyright", "siwol10")
         .set_language(0x0412); // 한국어
     res.compile().expect("Windows 리소스 컴파일");
+}
+
+fn build_macos() {
+    cc::Build::new()
+        .file("src/platform/macos/app.m")
+        .flag("-fobjc-arc")
+        .flag("-fmodules")
+        .flag("-Wno-deprecated-declarations") // activateIgnoringOtherApps: (macOS 14 에서 바뀜, 13 지원 위해 유지)
+        .compile("texter_mac");
+    for fw in [
+        "AppKit",
+        "Foundation",
+        "QuartzCore",
+        "CoreGraphics",
+        "ApplicationServices",
+        "UniformTypeIdentifiers",
+    ] {
+        println!("cargo:rustc-link-lib=framework={fw}");
+    }
 }
 
 /// 크기별 PNG 를 담은 .ico 파일.

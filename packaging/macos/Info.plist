@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- texter.app 정보. __VERSION__ 은 bundle.sh 가 Cargo.toml 의 버전으로 바꾼다. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key>
+    <string>com.siwol10.texter</string>
+    <key>CFBundleName</key>
+    <string>texter</string>
+    <key>CFBundleDisplayName</key>
+    <string>texter</string>
+    <key>CFBundleExecutable</key>
+    <string>texter</string>
+    <key>CFBundleIconFile</key>
+    <string>texter</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>__VERSION__</string>
+    <key>CFBundleVersion</key>
+    <string>__VERSION__</string>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>ko</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <!-- 메뉴 막대 앱: Dock 아이콘 없음 -->
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>siwol10</string>
+</dict>
+</plist>

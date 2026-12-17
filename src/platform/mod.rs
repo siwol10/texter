@@ -1,7 +1,8 @@
 //! OS마다 다른 부분 (키 감지 · 캐릭터 창 · 트레이/메뉴 막대 · 설정 창 · 자동 실행).
 //! 실행 중인 OS에 맞는 모듈 하나만 컴파일된다.
 //!
-//! 개발용: `cargo check --features win-check` 로 Linux 에서도 Windows 코드를 컴파일 검사할 수 있다.
+//! 개발용: Linux 에서도 `--features win-check` 로 Windows 코드를, `--features mac-check` 로
+//! macOS 의 Rust 부분(C 인터페이스)을 컴파일 · 테스트할 수 있다.
 
 #[cfg(any(target_os = "windows", feature = "win-check"))]
 #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
@@ -9,7 +10,8 @@ mod windows;
 #[cfg(target_os = "windows")]
 pub use self::windows::run;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", feature = "mac-check"))]
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
 mod macos;
 #[cfg(target_os = "macos")]
 pub use self::macos::run;

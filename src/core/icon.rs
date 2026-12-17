@@ -41,6 +41,33 @@ pub fn render(size: u32) -> Vec<u8> {
     out
 }
 
+/// macOS 메뉴 막대용 템플릿 아이콘: 테두리와 눈만 검은색으로 (시스템이 밝기에 맞춰 색을 바꾼다).
+/// 결과는 프리멀티플라이드 BGRA.
+pub fn render_template(size: u32) -> Vec<u8> {
+    let size = size.max(1);
+    let unit = size as f32 / 16.0;
+    let stroke = (1.3 * unit).max(1.0) / unit;
+    let mut out = vec![0u8; (size * size * 4) as usize];
+    let n = (SUPERSAMPLE * SUPERSAMPLE) as f32;
+    for py in 0..size {
+        for px in 0..size {
+            let mut hits = 0.0f32;
+            for sy in 0..SUPERSAMPLE {
+                for sx in 0..SUPERSAMPLE {
+                    let x = (px as f32 + (sx as f32 + 0.5) / SUPERSAMPLE as f32) / unit;
+                    let y = (py as f32 + (sy as f32 + 0.5) / SUPERSAMPLE as f32) / unit;
+                    if sample(x, y, stroke) == Some(INK) {
+                        hits += 1.0;
+                    }
+                }
+            }
+            let i = ((py * size + px) * 4) as usize;
+            out[i + 3] = (hits / n * 255.0).round() as u8; // 색은 검정(0) → 프리멀티플라이도 0
+        }
+    }
+    out
+}
+
 /// SVG 좌표 (0..16) 한 점의 색. 바깥이면 `None`.
 fn sample(x: f32, y: f32, stroke: f32) -> Option<[f32; 3]> {
     // 눈: (6,8), (10,8) 반지름 1
@@ -85,6 +112,15 @@ mod tests {
         assert_eq!(px(&img, s, 0, 0)[3], 0); // 모서리 바깥은 투명
         assert_eq!(px(&img, s, 16, 24), [77, 201, 255, 255]); // 노란 몸 (BGRA)
         assert_eq!(px(&img, s, 12, 16), [26, 26, 26, 255]); // 왼쪽 눈
+    }
+
+    #[test]
+    fn template_has_outline_and_eyes_only() {
+        let s = 32;
+        let img = render_template(s);
+        assert_eq!(px(&img, s, 16, 24)[3], 0); // 몸 안쪽은 비어 있음
+        assert_eq!(px(&img, s, 12, 16), [0, 0, 0, 255]); // 눈
+        assert!(img.chunks_exact(4).any(|p| p[3] > 0 && p[3] < 255)); // 부드러운 가장자리
     }
 
     #[test]

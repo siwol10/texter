@@ -58,7 +58,9 @@ windows-sys = { version = "0.61", features = [
 
 [features]
 win-check = ["dep:windows-sys"]
+mac-check = []
 
 [build-dependencies]
+cc = "1"
 png = "0.18"
 winresource = "0.1"
