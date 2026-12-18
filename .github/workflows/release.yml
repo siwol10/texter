@@ -1,5 +1,7 @@
-# 버전 태그(v1.0.0 등)를 붙이면 배포 파일을 만들어 GitHub Releases 에 "초안"으로 올린다.
-# 초안을 확인한 뒤 GitHub 에서 직접 "Publish" 해야 공개된다 (결정 #27: Windows · Mac 동시 공개).
+# 버전 태그를 붙이면 배포 파일을 만들어 GitHub Releases 에 "초안"으로 올린다.
+# 초안을 확인한 뒤 GitHub 에서 직접 "Publish" 해야 공개된다.
+#   v1.0.0      → Windows + Mac (결정 #27)
+#   v0.9.0-win  → Windows 만, "사전 공개(pre-release)" 표시 (Windows 베타)
 name: Release
 
 on:
@@ -38,6 +40,7 @@ jobs:
 
   macos:
     name: macOS (Apple Silicon)
+    if: ${{ !endsWith(github.ref_name, '-win') }}
     runs-on: macos-latest
     env:
       MACOSX_DEPLOYMENT_TARGET: "13.0"
@@ -64,17 +67,34 @@ jobs:
   publish:
     name: 초안 릴리스 만들기
     needs: [windows, macos]
-    if: startsWith(github.ref, 'refs/tags/')
+    # Windows 베타(-win)는 Mac 작업을 건너뛰므로, 건너뜀도 통과로 본다
+    if: >-
+      startsWith(github.ref, 'refs/tags/') && !cancelled() &&
+      needs.windows.result == 'success' &&
+      (needs.macos.result == 'success' || needs.macos.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: dist
           merge-multiple: true
-      - uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+      - name: Windows 베타 초안
+        if: endsWith(github.ref_name, '-win')
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           draft: true
+          prerelease: true
+          name: texter ${{ github.ref_name }} (Windows 베타)
+          body_path: docs/release-notes/windows-beta.md
+          files: dist/*
+      - name: 정식 릴리스 초안
+        if: ${{ !endsWith(github.ref_name, '-win') }}
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          draft: true
+          name: texter ${{ github.ref_name }}
           generate_release_notes: true
           files: dist/*
