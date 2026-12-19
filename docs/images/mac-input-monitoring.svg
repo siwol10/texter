@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 290" font-family="-apple-system, Apple SD Gothic Neo, Malgun Gothic, sans-serif">
+  <!-- 그림 설명: 시스템 설정 → 개인정보 보호 및 보안 → 입력 모니터링 → texter 켜기 (실제 화면과 조금 다를 수 있음) -->
+  <rect width="760" height="290" fill="#ffffff"/>
+  <rect x="20" y="20" width="720" height="240" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="20" y="20" width="200" height="240" rx="12" fill="#f2f2f4"/>
+  <rect x="210" y="20" width="10" height="240" fill="#f2f2f4"/>
+  <circle cx="40" cy="40" r="5" fill="#ff5f57"/><circle cx="56" cy="40" r="5" fill="#febc2e"/><circle cx="72" cy="40" r="5" fill="#28c840"/>
+  <text x="36" y="80" fill="#57606a" font-size="12">일반</text>
+  <rect x="30" y="92" width="180" height="26" rx="6" fill="#0a84ff"/>
+  <text x="36" y="110" fill="#fff" font-size="12">개인정보 보호 및 보안</text>
+  <text x="36" y="140" fill="#57606a" font-size="12">데스크탑 및 Dock</text>
+  <text x="244" y="60" fill="#57606a" font-size="13">개인정보 보호 및 보안  ›</text>
+  <text x="420" y="60" fill="#1f2328" font-size="16" font-weight="700">입력 모니터링</text>
+  <text x="244" y="92" fill="#57606a" font-size="11">아래 앱이 다른 앱에서 키보드 입력을 감지하도록 허용합니다.</text>
+  <rect x="244" y="108" width="476" height="104" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <rect x="260" y="122" width="28" height="28" rx="7" fill="#ffd43b"/>
+  <text x="300" y="141" fill="#1f2328" font-size="13">texter</text>
+  <!-- 스위치 (켜짐) -->
+  <rect x="640" y="125" width="44" height="24" rx="12" fill="#28c840"/>
+  <circle cx="672" cy="137" r="10" fill="#fff"/>
+  <rect x="632" y="119" width="60" height="36" rx="18" fill="none" stroke="#e8a400" stroke-width="3"/>
+  <circle cx="616" cy="137" r="13" fill="#ffd43b"/>
+  <text x="616" y="142" fill="#1f2328" font-size="14" font-weight="700" text-anchor="middle">✓</text>
+  <line x1="256" y1="164" x2="708" y2="164" stroke="#d0d7de"/>
+  <rect x="260" y="174" width="28" height="28" rx="7" fill="#d0d7de"/>
+  <text x="300" y="193" fill="#57606a" font-size="13">다른 앱</text>
+  <rect x="640" y="177" width="44" height="24" rx="12" fill="#d0d7de"/>
+  <circle cx="652" cy="189" r="10" fill="#fff"/>
+  <text x="244" y="240" fill="#57606a" font-size="11">목록에 texter가 없으면 아래쪽 + 버튼으로 응용 프로그램 폴더의 texter를 추가해요.</text>
+  <text x="380" y="280" fill="#8c959f" font-size="11" text-anchor="middle">그림은 이해를 돕기 위한 것으로 실제 화면과 문구가 조금 다를 수 있어요.</text>
+</svg>

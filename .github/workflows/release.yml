@@ -105,5 +105,5 @@ jobs:
           target_commitish: ${{ github.sha }}
           draft: true
           name: texter ${{ steps.ver.outputs.tag }}
-          generate_release_notes: true
+          body_path: docs/release-notes/${{ steps.ver.outputs.tag }}.md
           files: dist/*

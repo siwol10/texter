@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 330" font-family="-apple-system, Apple SD Gothic Neo, Malgun Gothic, sans-serif">
+  <!-- 그림 설명: macOS 첫 실행 경고 → 시스템 설정 → 개인정보 보호 및 보안 → 그래도 열기 (실제 화면과 조금 다를 수 있음) -->
+  <rect width="760" height="330" fill="#ffffff"/>
+  <!-- 왼쪽: 경고 창 -->
+  <rect x="20" y="30" width="260" height="250" rx="14" fill="#f2f2f4" stroke="#d0d7de"/>
+  <rect x="122" y="50" width="56" height="56" rx="12" fill="#ffd43b"/>
+  <text x="150" y="134" fill="#1f2328" font-size="14" font-weight="700" text-anchor="middle">"texter"이(가) 열리지 않음</text>
+  <text x="150" y="160" fill="#57606a" font-size="11" text-anchor="middle">Apple은 "texter"에 악성 코드가</text>
+  <text x="150" y="176" fill="#57606a" font-size="11" text-anchor="middle">없음을 확인할 수 없습니다.</text>
+  <rect x="40" y="204" width="220" height="28" rx="7" fill="#e4e4e8"/>
+  <text x="150" y="223" fill="#1f2328" font-size="13" text-anchor="middle">휴지통으로 이동</text>
+  <rect x="36" y="238" width="228" height="36" rx="9" fill="none" stroke="#e8a400" stroke-width="3"/>
+  <rect x="40" y="242" width="220" height="28" rx="7" fill="#0a84ff"/>
+  <text x="150" y="261" fill="#fff" font-size="13" text-anchor="middle">완료</text>
+  <circle cx="26" cy="256" r="13" fill="#ffd43b"/>
+  <text x="26" y="261" fill="#1f2328" font-size="14" font-weight="700" text-anchor="middle">1</text>
+  <!-- 화살표 -->
+  <path d="M292 155 h22" stroke="#8c959f" stroke-width="3"/>
+  <path d="M314 147 l10 8 l-10 8 z" fill="#8c959f"/>
+  <!-- 오른쪽: 시스템 설정 -->
+  <rect x="336" y="30" width="404" height="250" rx="12" fill="#ffffff" stroke="#d0d7de"/>
+  <rect x="336" y="30" width="130" height="250" rx="12" fill="#f2f2f4"/>
+  <rect x="456" y="30" width="10" height="250" fill="#f2f2f4"/>
+  <circle cx="356" cy="50" r="5" fill="#ff5f57"/><circle cx="372" cy="50" r="5" fill="#febc2e"/><circle cx="388" cy="50" r="5" fill="#28c840"/>
+  <text x="352" y="86" fill="#57606a" font-size="11">일반</text>
+  <text x="352" y="108" fill="#57606a" font-size="11">디스플레이</text>
+  <rect x="346" y="118" width="112" height="24" rx="6" fill="#0a84ff"/>
+  <text x="352" y="134" fill="#fff" font-size="10.5">개인정보 보호 및 보안</text>
+  <circle cx="330" cy="130" r="13" fill="#ffd43b"/>
+  <text x="330" y="135" fill="#1f2328" font-size="14" font-weight="700" text-anchor="middle">2</text>
+  <text x="352" y="164" fill="#57606a" font-size="11">데스크탑 및 Dock</text>
+  <text x="484" y="72" fill="#1f2328" font-size="15" font-weight="700">개인정보 보호 및 보안</text>
+  <text x="484" y="104" fill="#57606a" font-size="11">… 아래로 스크롤 …</text>
+  <text x="484" y="136" fill="#1f2328" font-size="12" font-weight="600">보안</text>
+  <rect x="484" y="146" width="240" height="92" rx="8" fill="#f6f8fa" stroke="#d0d7de"/>
+  <text x="496" y="170" fill="#1f2328" font-size="11">"texter"이(가) 확인된 개발자가 아니라서</text>
+  <text x="496" y="186" fill="#1f2328" font-size="11">사용이 차단되었습니다.</text>
+  <rect x="608" y="198" width="104" height="32" rx="8" fill="none" stroke="#e8a400" stroke-width="3"/>
+  <rect x="612" y="202" width="96" height="24" rx="6" fill="#e4e4e8"/>
+  <text x="660" y="219" fill="#1f2328" font-size="12" text-anchor="middle">그래도 열기</text>
+  <circle cx="594" cy="214" r="13" fill="#ffd43b"/>
+  <text x="594" y="219" fill="#1f2328" font-size="14" font-weight="700" text-anchor="middle">3</text>
+  <text x="380" y="314" fill="#8c959f" font-size="11" text-anchor="middle">그림은 이해를 돕기 위한 것으로 실제 화면과 문구가 조금 다를 수 있어요.</text>
+</svg>

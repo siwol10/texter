@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 300" font-family="Segoe UI, Malgun Gothic, Apple SD Gothic Neo, sans-serif">
+  <!-- 그림 설명: Windows "PC 보호" 창에서 ① 추가 정보 → ② 실행 (실제 화면과 조금 다를 수 있음) -->
+  <rect width="760" height="300" fill="#ffffff"/>
+  <!-- 왼쪽: 첫 화면 -->
+  <rect x="20" y="20" width="340" height="250" rx="6" fill="#0b5cad"/>
+  <text x="40" y="62" fill="#fff" font-size="20" font-weight="600">Windows의 PC 보호</text>
+  <text x="40" y="96" fill="#dbe8f6" font-size="13">Microsoft Defender SmartScreen에서</text>
+  <text x="40" y="116" fill="#dbe8f6" font-size="13">인식할 수 없는 앱의 시작을 차단했습니다.</text>
+  <rect x="36" y="134" width="92" height="26" rx="3" fill="none" stroke="#ffd43b" stroke-width="3"/>
+  <text x="44" y="152" fill="#fff" font-size="13" text-decoration="underline">추가 정보</text>
+  <circle cx="148" cy="147" r="13" fill="#ffd43b"/>
+  <text x="148" y="152" fill="#1f2328" font-size="14" font-weight="700" text-anchor="middle">1</text>
+  <rect x="236" y="222" width="104" height="32" rx="2" fill="none" stroke="#fff" stroke-width="1.5"/>
+  <text x="288" y="243" fill="#fff" font-size="13" text-anchor="middle">실행 안 함</text>
+  <!-- 화살표 -->
+  <path d="M370 145 h22" stroke="#8c959f" stroke-width="3"/>
+  <path d="M392 137 l10 8 l-10 8 z" fill="#8c959f"/>
+  <!-- 오른쪽: 추가 정보를 누른 뒤 -->
+  <rect x="410" y="20" width="330" height="250" rx="6" fill="#0b5cad"/>
+  <text x="430" y="62" fill="#fff" font-size="20" font-weight="600">Windows의 PC 보호</text>
+  <text x="430" y="100" fill="#dbe8f6" font-size="13">앱:      texter.exe</text>
+  <text x="430" y="122" fill="#dbe8f6" font-size="13">게시자: 알 수 없는 게시자</text>
+  <rect x="512" y="218" width="104" height="38" rx="3" fill="none" stroke="#ffd43b" stroke-width="3"/>
+  <rect x="516" y="222" width="96" height="30" rx="2" fill="none" stroke="#fff" stroke-width="1.5"/>
+  <text x="564" y="242" fill="#fff" font-size="13" text-anchor="middle">실행</text>
+  <circle cx="500" cy="237" r="13" fill="#ffd43b"/>
+  <text x="500" y="242" fill="#1f2328" font-size="14" font-weight="700" text-anchor="middle">2</text>
+  <rect x="626" y="222" width="100" height="30" rx="2" fill="none" stroke="#fff" stroke-width="1.5"/>
+  <text x="676" y="242" fill="#fff" font-size="13" text-anchor="middle">실행 안 함</text>
+  <text x="380" y="292" fill="#8c959f" font-size="11" text-anchor="middle">그림은 이해를 돕기 위한 것으로 실제 화면과 조금 다를 수 있어요.</text>
+</svg>

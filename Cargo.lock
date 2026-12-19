@@ -293,7 +293,7 @@ dependencies = [
 
 [[package]]
 name = "texter"
-version = "0.9.0"
+version = "1.0.0"
 dependencies = [
  "cc",
  "image",
