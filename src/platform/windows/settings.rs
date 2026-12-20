@@ -118,6 +118,10 @@ const ID_PAUSE_LABEL: i32 = 143;
 const ID_PAUSE_DESC: i32 = 144;
 const ID_PAUSE_WORD: i32 = 145;
 const ID_PAUSE: i32 = 146;
+const ID_MOUSE_LABEL: i32 = 147;
+const ID_MOUSE_DESC: i32 = 148;
+const ID_MOUSE_WORD: i32 = 149;
+const ID_MOUSE: i32 = 160;
 const ID_FOOTER: i32 = 150;
 const ID_GITHUB: i32 = 151;
 const ID_DEFAULTS: i32 = 152;
@@ -128,7 +132,7 @@ const TIMER_SCALE: usize = 3;
 
 /// 창 안쪽 크기 (논리 픽셀). 첫 실행 안내가 있으면 위로 `BANNER_H` 만큼 커진다.
 const CLIENT_W: i32 = 760;
-const CLIENT_H: i32 = 652;
+const CLIENT_H: i32 = 710;
 const BANNER_H: i32 = 64;
 
 thread_local! {
@@ -161,9 +165,8 @@ fn text_color(id: i32) -> u32 {
         ID_GITHUB => C_ACCENT,
         ID_INFO | ID_HINT | ID_SCALE_VALUE | ID_LOCK_DESC | ID_LOCK_WORD | ID_RESET_DESC
         | ID_BASE_VALUE | ID_BASE_DESC | ID_RATE | ID_MIN_LABEL | ID_MAX_LABEL | ID_NOTE
-        | ID_MIN_CAP | ID_MAX_CAP | ID_AUTO_WORD | ID_PAUSE_DESC | ID_PAUSE_WORD | ID_FOOTER => {
-            C_MUTED
-        }
+        | ID_MIN_CAP | ID_MAX_CAP | ID_AUTO_WORD | ID_PAUSE_DESC | ID_PAUSE_WORD
+        | ID_MOUSE_DESC | ID_MOUSE_WORD | ID_FOOTER => C_MUTED,
         _ => C_TEXT,
     }
 }
@@ -511,20 +514,39 @@ impl Settings {
         );
         self.button(ID_RESET_POS, "위치 초기화", (200, 544, 104, 30));
 
-        // 오른쪽: 반응 속도
-        self.label(ID_BASE_LABEL, "기준 속도", (352, 54, 120, 18), Font::Normal);
-        self.right_label(ID_BASE_VALUE, "", (472, 54, 252, 18), Font::Small);
-        self.trackbar(ID_BASE, (346, 74, 384, 30), 4, 20);
+        // 오른쪽: 반응 속도 (맨 위: 마우스 클릭 반응, 결정 #38)
+        self.label(
+            ID_MOUSE_LABEL,
+            "마우스 클릭에도 반응",
+            (352, 54, 250, 18),
+            Font::Normal,
+        );
+        self.label(
+            ID_MOUSE_DESC,
+            "왼쪽 · 오른쪽 클릭도 타이핑처럼 세요",
+            (352, 72, 280, 16),
+            Font::Small,
+        );
+        self.right_label(ID_MOUSE_WORD, "", (640, 60, 36, 18), Font::Normal);
+        self.toggle(ID_MOUSE, (684, 59, 40, 20));
+        self.label(
+            ID_BASE_LABEL,
+            "기준 속도",
+            (352, 112, 120, 18),
+            Font::Normal,
+        );
+        self.right_label(ID_BASE_VALUE, "", (472, 112, 252, 18), Font::Small);
+        self.trackbar(ID_BASE, (346, 132, 384, 30), 4, 20);
         self.label(
             ID_BASE_DESC,
             "이 속도로 칠 때 원래 속도로 움직여요. 낮출수록 천천히 쳐도 빨리 움직여요.",
-            (352, 106, 372, 34),
+            (352, 164, 372, 34),
             Font::Small,
         );
         self.label(
             ID_TEST_LABEL,
             "여기에 타이핑해서 확인해 보세요",
-            (364, 158, 348, 18),
+            (364, 216, 348, 18),
             Font::Bold,
         );
         self.add(
@@ -532,7 +554,7 @@ impl Settings {
             "",
             WS_TABSTOP | ES_AUTOHSCROLL,
             WS_EX_CLIENTEDGE,
-            (364, 180, 348, 28),
+            (364, 238, 348, 28),
             ID_TEST,
             Font::Normal,
         );
@@ -541,37 +563,37 @@ impl Settings {
             "",
             SS_OWNERDRAW,
             0,
-            (364, 216, 64, 20),
+            (364, 274, 64, 20),
             ID_CHIP,
             Font::Small,
         );
-        self.label(ID_RATE, "", (436, 218, 160, 16), Font::Small);
-        self.right_label(ID_MULT, "", (596, 218, 116, 16), Font::Bold);
+        self.label(ID_RATE, "", (436, 276, 160, 16), Font::Small);
+        self.right_label(ID_MULT, "", (596, 276, 116, 16), Font::Bold);
         let bar = self.add(
             "msctls_progress32",
             "",
             0,
             0,
-            (364, 242, 348, 6),
+            (364, 300, 348, 6),
             ID_BAR,
             Font::Normal,
         );
         unsafe {
             SendMessageW(bar, PBM_SETRANGE32, 0, 1000);
         }
-        self.label(ID_MIN_LABEL, "", (364, 252, 100, 14), Font::Tiny);
-        self.right_label(ID_MAX_LABEL, "", (612, 252, 100, 14), Font::Tiny);
+        self.label(ID_MIN_LABEL, "", (364, 310, 100, 14), Font::Tiny);
+        self.right_label(ID_MAX_LABEL, "", (612, 310, 100, 14), Font::Tiny);
         self.label(
             ID_NOTE,
             "입력이 0.6초 멈추면, 한 바퀴를 마저 돌고 첫 프레임에서 멈춰요.",
-            (364, 270, 348, 28),
+            (364, 328, 348, 28),
             Font::Small,
         );
-        self.button(ID_ADV, "고급 설정 ▾", (352, 312, 120, 26));
+        self.button(ID_ADV, "고급 설정 ▾", (352, 370, 120, 26));
         self.label(
             ID_MIN_CAP,
             "가장 느릴 때 (0.1~3배)",
-            (352, 346, 176, 16),
+            (352, 404, 176, 16),
             Font::Small,
         );
         self.add(
@@ -579,14 +601,14 @@ impl Settings {
             "",
             WS_TABSTOP | ES_AUTOHSCROLL,
             WS_EX_CLIENTEDGE,
-            (352, 364, 176, 28),
+            (352, 422, 176, 28),
             ID_MIN,
             Font::Normal,
         );
         self.label(
             ID_MAX_CAP,
             "가장 빠를 때 (1~10배)",
-            (548, 346, 176, 16),
+            (548, 404, 176, 16),
             Font::Small,
         );
         self.add(
@@ -594,7 +616,7 @@ impl Settings {
             "",
             WS_TABSTOP | ES_AUTOHSCROLL,
             WS_EX_CLIENTEDGE,
-            (548, 364, 176, 28),
+            (548, 422, 176, 28),
             ID_MAX,
             Font::Normal,
         );
@@ -603,25 +625,25 @@ impl Settings {
         self.label(
             ID_AUTO_LABEL,
             "Windows 시작 시 자동 실행",
-            (352, 466, 250, 18),
+            (352, 524, 250, 18),
             Font::Normal,
         );
-        self.right_label(ID_AUTO_WORD, "", (640, 466, 36, 18), Font::Normal);
-        self.toggle(ID_AUTO, (684, 465, 40, 20));
+        self.right_label(ID_AUTO_WORD, "", (640, 524, 36, 18), Font::Normal);
+        self.toggle(ID_AUTO, (684, 523, 40, 20));
         self.label(
             ID_PAUSE_LABEL,
             "반응 일시정지",
-            (352, 512, 250, 18),
+            (352, 570, 250, 18),
             Font::Normal,
         );
         self.label(
             ID_PAUSE_DESC,
-            "켜면 타이핑해도 캐릭터가 움직이지 않아요",
-            (352, 530, 280, 16),
+            "켜면 입력해도 캐릭터가 움직이지 않아요",
+            (352, 588, 280, 16),
             Font::Small,
         );
-        self.right_label(ID_PAUSE_WORD, "", (640, 518, 36, 18), Font::Normal);
-        self.toggle(ID_PAUSE, (684, 517, 40, 20));
+        self.right_label(ID_PAUSE_WORD, "", (640, 576, 36, 18), Font::Normal);
+        self.toggle(ID_PAUSE, (684, 575, 40, 20));
 
         // 아래: 바닥글
         let footer = format!(
@@ -633,7 +655,7 @@ impl Settings {
             &footer,
             SS_LEFTNOWORDWRAP,
             0,
-            (20, 620, 300, 18),
+            (20, 678, 300, 18),
             ID_FOOTER,
             Font::Small,
         );
@@ -642,11 +664,11 @@ impl Settings {
             "GitHub",
             SS_NOTIFY,
             0,
-            (322, 620, 60, 18),
+            (322, 678, 60, 18),
             ID_GITHUB,
             Font::Small,
         );
-        self.button(ID_DEFAULTS, "기본값으로 되돌리기", (568, 613, 172, 30));
+        self.button(ID_DEFAULTS, "기본값으로 되돌리기", (568, 671, 172, 30));
         self.set_adv(false);
     }
 
@@ -712,24 +734,26 @@ impl Settings {
             for (x0, y0, x1, y1) in [
                 (20, 38, 320, 378),
                 (20, 418, 320, 588),
-                (336, 38, 740, 410),
-                (336, 450, 740, 578),
+                (336, 38, 740, 468),
+                (336, 508, 740, 636),
             ] {
                 self.round_box(hdc, (x0, y0 + oy, x1, y1 + oy), C_CARD, C_BORDER, 8);
             }
             // 테스트 영역
-            self.round_box(hdc, (352, 146 + oy, 724, 302 + oy), C_PANEL, C_BORDER, 6);
-            // 일반 카드 구분선
+            self.round_box(hdc, (352, 204 + oy, 724, 360 + oy), C_PANEL, C_BORDER, 6);
+            // 구분선: 마우스 클릭 반응 아래, 일반 카드 가운데
             let pen = CreatePen(PS_SOLID, 1, rgb(0xEDEDED));
             let old = SelectObject(hdc, pen);
-            MoveToEx(hdc, s(352), s(500 + oy), null_mut());
-            LineTo(hdc, s(724), s(500 + oy));
+            MoveToEx(hdc, s(352), s(100 + oy), null_mut());
+            LineTo(hdc, s(724), s(100 + oy));
+            MoveToEx(hdc, s(352), s(558 + oy), null_mut());
+            LineTo(hdc, s(724), s(558 + oy));
             SelectObject(hdc, old);
             DeleteObject(pen);
             // 바닥글 띠
             let band = RECT {
                 left: 0,
-                top: s(604 + oy),
+                top: s(662 + oy),
                 right: client.right,
                 bottom: client.bottom,
             };
@@ -747,7 +771,7 @@ impl Settings {
                 ("캐릭터", 20, 12),
                 ("표시", 20, 392),
                 ("반응 속도", 336, 12),
-                ("일반", 336, 424),
+                ("일반", 336, 482),
             ] {
                 let t = wide(text);
                 let mut r = RECT {
@@ -1110,6 +1134,16 @@ pub fn refresh_all(app: &App) {
     st.redraw(ID_LOCK);
 
     // 반응 속도
+    st.set_text(ID_MOUSE_WORD, if cfg.mouse_clicks { "켬" } else { "끔" });
+    st.redraw(ID_MOUSE);
+    st.set_text(
+        ID_TEST_LABEL,
+        if cfg.mouse_clicks {
+            "여기에 타이핑하거나 클릭해서 확인해 보세요"
+        } else {
+            "여기에 타이핑해서 확인해 보세요"
+        },
+    );
     st.set_text(
         ID_BASE_VALUE,
         &format!(
@@ -1207,6 +1241,7 @@ fn on_command(app: &mut App, id: i32, code: u32) -> Option<Deferred> {
             }
         }
         (ID_PAUSE, BN_CLICKED) => app.set_paused(!app.cfg.paused),
+        (ID_MOUSE, BN_CLICKED) => app.set_mouse_clicks(!app.cfg.mouse_clicks),
         (ID_DEFAULTS, BN_CLICKED) => app.reset_defaults(),
         (ID_GITHUB, _) => return Some(Deferred::OpenUrl(GITHUB_URL)),
         // 치는 즉시 적용, 칸을 벗어나거나 Enter 를 누르면 잘못된 값은 되돌린다
@@ -1355,6 +1390,7 @@ fn on_draw_item(app: &App, dis: &DRAWITEMSTRUCT) {
         ID_LOCK => st.draw_toggle(dis.hDC, dis.rcItem, app.cfg.locked, focused),
         ID_AUTO => st.draw_toggle(dis.hDC, dis.rcItem, app.cfg.autostart, focused),
         ID_PAUSE => st.draw_toggle(dis.hDC, dis.rcItem, app.cfg.paused, focused),
+        ID_MOUSE => st.draw_toggle(dis.hDC, dis.rcItem, app.cfg.mouse_clicks, focused),
         _ => {}
     }
 }

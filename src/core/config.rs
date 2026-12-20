@@ -51,6 +51,8 @@ pub struct Config {
     pub paused: bool,
     pub locked: bool,
     pub hidden: bool,
+    /// 마우스 왼쪽 · 오른쪽 클릭에도 반응 (결정 #35~38). 이전 버전 설정 파일에는 없으므로 꺼짐.
+    pub mouse_clicks: bool,
     /// 설정 창 왼쪽 위 화면 좌표 (마지막 위치 기억).
     pub settings_position: Option<Position>,
 }
@@ -71,6 +73,7 @@ impl Default for Config {
             paused: false,
             locked: false,
             hidden: false,
+            mouse_clicks: false,
             settings_position: None,
         }
     }
@@ -227,6 +230,7 @@ mod tests {
             position: Some(Position { x: -1200, y: 640 }),
             base_rate: 6.5,
             locked: true,
+            mouse_clicks: true,
             ..Config::default()
         };
         save(&d, &cfg).unwrap();
@@ -260,6 +264,23 @@ mod tests {
         let (cfg, _) = load(&d);
         assert_eq!(cfg.scale_percent, 80);
         assert_eq!(cfg.base_rate, 2.5);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn v1_0_file_without_mouse_clicks_keeps_it_off() {
+        // v1.0 이 저장한 설정 파일에는 mouse_clicks 가 없다
+        let d = temp_dir("mouse");
+        fs::create_dir_all(&d).unwrap();
+        fs::write(
+            d.join(FILE_NAME),
+            "version = 2\nbase_rate = 3.0\nmin_mult = 1.0\nmax_mult = 6.0\npaused = false\n",
+        )
+        .unwrap();
+        let (cfg, note) = load(&d);
+        assert_eq!(note, LoadNote::Loaded);
+        assert!(!cfg.mouse_clicks);
+        assert_eq!(cfg.base_rate, 3.0);
         fs::remove_dir_all(&d).unwrap();
     }
 

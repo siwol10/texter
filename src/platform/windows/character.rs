@@ -125,6 +125,18 @@ impl Character {
         }
     }
 
+    /// 화면 좌표 `pt` 가 캐릭터의 보이는 픽셀 위인지 (투명한 곳은 클릭이 뒤 창으로 가므로 아님).
+    pub fn hit(&self, pt: POINT) -> bool {
+        let r = self.window_rect();
+        if pt.x < r.left || pt.y < r.top || pt.x >= r.right || pt.y >= r.bottom {
+            return false;
+        }
+        let frame = self.animator.frame().min(self.anim.frames.len() - 1);
+        self.anim
+            .alpha_at(frame, (pt.x - r.left) as u32, (pt.y - r.top) as u32)
+            > 0
+    }
+
     /// 지금 프레임의 픽셀 (설정 창 미리보기용).
     pub fn current_frame(&self) -> &[u8] {
         &self.anim.frames[self.animator.frame().min(self.anim.frames.len() - 1)].pixels

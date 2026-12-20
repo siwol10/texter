@@ -219,6 +219,7 @@ fn start() -> Result<(), String> {
         });
     let first_run = character.is_none();
     let paused = cfg.paused;
+    let mouse = cfg.mouse_clicks;
 
     let app = App {
         main,
@@ -234,7 +235,7 @@ fn start() -> Result<(), String> {
         icon_small: gfx::app_icon(small.max(16) as u32),
     };
     APP.with(|cell| *cell.borrow_mut() = Some(app));
-    hook::start(main, !paused);
+    hook::start(main, !paused, !paused && mouse);
     with_app(|a| {
         a.update_tray_tip();
         if first_run {
@@ -341,6 +342,21 @@ impl App {
         }
     }
 
+    /// 마우스 왼쪽 · 오른쪽 클릭 (화면 좌표). 캐릭터를 클릭한 것이면 세지 않는다 (결정 #36).
+    fn on_clicked(&mut self, x: i32, y: i32) {
+        if !self.cfg.mouse_clicks {
+            return; // 끈 직후 이미 보내진 메시지
+        }
+        let on_character = !self.cfg.hidden
+            && self
+                .character
+                .as_ref()
+                .is_some_and(|c| c.hit(POINT { x, y }));
+        if !on_character {
+            self.on_typed();
+        }
+    }
+
     fn on_anim_timer(&mut self) {
         let now = self.now();
         let mult = self.cfg.speed().multiplier(self.rate.current(now));
@@ -392,6 +408,7 @@ impl App {
     fn set_paused(&mut self, on: bool) {
         self.cfg.paused = on;
         hook::set_enabled(!on);
+        hook::set_mouse(!on && self.cfg.mouse_clicks);
         if on {
             if let Some(c) = self.character.as_mut() {
                 c.stop();
@@ -399,6 +416,13 @@ impl App {
         }
         self.save_config();
         self.update_tray_tip();
+        self.refresh_ui();
+    }
+
+    fn set_mouse_clicks(&mut self, on: bool) {
+        self.cfg.mouse_clicks = on;
+        hook::set_mouse(on && !self.cfg.paused);
+        self.save_config();
         self.refresh_ui();
     }
 
@@ -432,9 +456,14 @@ impl App {
         self.refresh_ui();
     }
 
-    /// 크기 · 위치 잠금 · 반응 속도 · 일시정지를 기본값으로 (캐릭터 · 위치 · 자동 실행은 유지).
+    /// 크기 · 위치 잠금 · 반응 속도 · 마우스 클릭 반응 · 일시정지를 기본값으로
+    /// (캐릭터 · 위치 · 자동 실행은 유지).
     fn reset_defaults(&mut self) {
         let d = Config::default();
+        if self.cfg.mouse_clicks {
+            self.cfg.mouse_clicks = false;
+            hook::set_mouse(false);
+        }
         self.cfg.base_rate = d.base_rate;
         self.cfg.min_mult = d.min_mult;
         self.cfg.max_mult = d.max_mult;
@@ -791,6 +820,11 @@ unsafe extern "system" fn main_wndproc(
     match msg {
         hook::WM_TYPED => {
             with_app(|a| a.on_typed());
+            return 0;
+        }
+        hook::WM_CLICKED => {
+            let (x, y) = hook::unpack_point(lparam);
+            with_app(|a| a.on_clicked(x, y));
             return 0;
         }
         tray::WM_TRAY => {

@@ -1,6 +1,8 @@
 // texter macOS 계층 (AppKit). 공통 로직은 Rust 코어(texter_core.h)를 부른다.
 //
 // - 키 입력: CGEventTap (듣기 전용). "입력 모니터링" 권한이 필요하다.
+// - 마우스 클릭(설정에서 켰을 때만): 왼쪽 · 오른쪽 누름만 받는 듣기 전용 탭을 따로 만든다.
+//   이동은 받지 않으므로 마우스를 움직여도 깨어나지 않고, 끄면 탭을 없앤다.
 // - 캐릭터: 테두리 없는 비활성 NSPanel + CALayer. 클릭해도 앱이 앞으로 오지 않는다.
 // - 메뉴 막대 아이콘 · 메뉴, 설정 창(열 때 생성 · 닫으면 해제), 권한 안내 창, 경고 창.
 // - 로그인 시 자동 실행: ~/Library/LaunchAgents/com.siwol10.texter.plist
@@ -37,6 +39,8 @@ static NSColor *RGB(uint32_t c) {
 @class TXApp;
 static TXApp *g_app;
 static CFMachPortRef g_tap;
+static CFMachPortRef g_mtap;        // 마우스 클릭 탭 (켰을 때만)
+static CFRunLoopSourceRef g_msrc;
 static double g_start;
 
 static double nowSeconds(void) { return CACurrentMediaTime() - g_start; }
@@ -195,7 +199,8 @@ static NSInteger ask(NSAlertStyle style, NSString *title, NSString *text, NSArra
     *minLabel, *maxLabel, *minCap, *maxCap, *permStatus;
 @property(nonatomic, strong) NSButton *previewButton, *fileButton, *resetPosButton, *advButton, *permButton;
 @property(nonatomic, strong) NSSlider *scaleSlider, *baseSlider;
-@property(nonatomic, strong) NSSwitch *lockSwitch, *autoSwitch, *pauseSwitch;
+@property(nonatomic, strong) NSSwitch *lockSwitch, *autoSwitch, *pauseSwitch, *mouseSwitch;
+@property(nonatomic, strong) NSTextField *testLabel;
 @property(nonatomic, strong) NSTextField *testField, *minField, *maxField;
 @property(nonatomic, strong) TXChipView *chip;
 @property(nonatomic, strong) NSProgressIndicator *bar;
@@ -206,6 +211,7 @@ static NSInteger ask(NSAlertStyle style, NSString *title, NSString *text, NSArra
 - (void)charMouseUp;
 - (BOOL)isTransparentAt:(NSPoint)p;
 - (void)drawPreviewIn:(NSRect)r;
+- (void)onClickedAt:(CGPoint)p;
 @end
 
 // ---- 키 입력 (CGEventTap) ----
@@ -226,6 +232,21 @@ static CGEventRef tapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRe
                            (f & kCGEventFlagMaskAlternate) != 0, rep)) {
             [g_app onTyped];
         }
+    }
+    return event;
+}
+
+// ---- 마우스 클릭 (CGEventTap, 누름만) ----
+
+static CGEventRef mouseTapCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *info) {
+    (void)proxy;
+    (void)info;
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        if (g_mtap) CGEventTapEnable(g_mtap, true);
+        return event;
+    }
+    if (type == kCGEventLeftMouseDown || type == kCGEventRightMouseDown) {
+        [g_app onClickedAt:CGEventGetLocation(event)];
     }
     return event;
 }
@@ -275,13 +296,14 @@ static void roundBox(NSRect r, uint32_t fill, uint32_t border, CGFloat radius) {
     if (oy > 0) roundBox(NSMakeRect(20, 12, 720, 48), C_BANNER, 0xC3DAF3, 8);
     roundBox(NSMakeRect(20, 38 + oy, 300, 340), C_CARD, C_BORDER, 10);
     roundBox(NSMakeRect(20, 418 + oy, 300, 170), C_CARD, C_BORDER, 10);
-    roundBox(NSMakeRect(336, 38 + oy, 404, 372), C_CARD, C_BORDER, 10);
-    roundBox(NSMakeRect(336, 450 + oy, 404, 166), C_CARD, C_BORDER, 10);
-    roundBox(NSMakeRect(352, 146 + oy, 372, 156), C_PANEL, C_BORDER, 8);
+    roundBox(NSMakeRect(336, 38 + oy, 404, 430), C_CARD, C_BORDER, 10);
+    roundBox(NSMakeRect(336, 508 + oy, 404, 166), C_CARD, C_BORDER, 10);
+    roundBox(NSMakeRect(352, 204 + oy, 372, 156), C_PANEL, C_BORDER, 8);
     [RGB(0xECECEE) setFill];
-    NSRectFill(NSMakeRect(352, 500 + oy, 372, 1));
-    NSRectFill(NSMakeRect(352, 560 + oy, 372, 1));
-    NSRectFill(NSMakeRect(0, 632 + oy, self.bounds.size.width, 1));
+    NSRectFill(NSMakeRect(352, 100 + oy, 372, 1));
+    NSRectFill(NSMakeRect(352, 558 + oy, 372, 1));
+    NSRectFill(NSMakeRect(352, 618 + oy, 372, 1));
+    NSRectFill(NSMakeRect(0, 690 + oy, self.bounds.size.width, 1));
     NSDictionary *h = @{
         NSFontAttributeName : [NSFont systemFontOfSize:13 weight:NSFontWeightSemibold],
         NSForegroundColorAttributeName : RGB(C_TEXT)
@@ -289,7 +311,7 @@ static void roundBox(NSRect r, uint32_t fill, uint32_t border, CGFloat radius) {
     [@"캐릭터" drawAtPoint:NSMakePoint(24, 14 + oy) withAttributes:h];
     [@"표시" drawAtPoint:NSMakePoint(24, 394 + oy) withAttributes:h];
     [@"반응 속도" drawAtPoint:NSMakePoint(340, 14 + oy) withAttributes:h];
-    [@"일반" drawAtPoint:NSMakePoint(340, 426 + oy) withAttributes:h];
+    [@"일반" drawAtPoint:NSMakePoint(340, 484 + oy) withAttributes:h];
 }
 @end
 
@@ -610,6 +632,42 @@ static void roundBox(NSRect r, uint32_t fill, uint32_t border, CGFloat radius) {
     }
 }
 
+/// 마우스 왼쪽 · 오른쪽 누름 (전역 좌표, 왼쪽 위가 0). 캐릭터를 클릭한 것이면 세지 않는다.
+- (void)onClickedAt:(CGPoint)p {
+    if (!_cfg.mouse_clicks) return;
+    if (self.panel && !_cfg.hidden) {
+        CGFloat top = NSScreen.screens.count ? NSScreen.screens[0].frame.size.height : 0;
+        NSPoint pt = NSMakePoint(p.x, top - p.y); // Cocoa 좌표 (아래가 0)
+        NSRect f = self.panel.frame;
+        if (NSPointInRect(pt, f) && ![self isTransparentAt:NSMakePoint(pt.x - f.origin.x, pt.y - f.origin.y)]) return;
+    }
+    [self onTyped];
+}
+
+/// 마우스 클릭 탭을 설정(켬 · 일시정지)에 맞춘다. 권한이 아직 없으면 만들지 못하고, 허용되면 다시 불린다.
+- (void)updateMouseTap {
+    BOOL want = _cfg.mouse_clicks && !_cfg.paused;
+    if (want && !g_mtap) {
+        g_mtap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly,
+                                  CGEventMaskBit(kCGEventLeftMouseDown) | CGEventMaskBit(kCGEventRightMouseDown),
+                                  mouseTapCallback, NULL);
+        if (!g_mtap) return;
+        g_msrc = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, g_mtap, 0);
+        CFRunLoopAddSource(CFRunLoopGetMain(), g_msrc, kCFRunLoopCommonModes);
+        CGEventTapEnable(g_mtap, true);
+    } else if (!want && g_mtap) {
+        CGEventTapEnable(g_mtap, false);
+        if (g_msrc) {
+            CFRunLoopRemoveSource(CFRunLoopGetMain(), g_msrc, kCFRunLoopCommonModes);
+            CFRelease(g_msrc);
+            g_msrc = NULL;
+        }
+        CFMachPortInvalidate(g_mtap);
+        CFRelease(g_mtap);
+        g_mtap = NULL;
+    }
+}
+
 - (void)schedule {
     [self.animTimer invalidate];
     self.animTimer = nil;
@@ -641,7 +699,10 @@ static void roundBox(NSRect r, uint32_t fill, uint32_t border, CGFloat radius) {
 // ---- 입력 모니터링 권한 ----
 
 - (BOOL)startTap {
-    if (g_tap) return YES;
+    if (g_tap) {
+        [self updateMouseTap];
+        return YES;
+    }
     g_tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly,
                              CGEventMaskBit(kCGEventKeyDown), tapCallback, NULL);
     if (!g_tap) return NO;
@@ -649,6 +710,7 @@ static void roundBox(NSRect r, uint32_t fill, uint32_t border, CGFloat radius) {
     CFRunLoopAddSource(CFRunLoopGetMain(), src, kCFRunLoopCommonModes);
     CFRelease(src);
     CGEventTapEnable(g_tap, !_cfg.paused);
+    [self updateMouseTap];
     return YES;
 }
 
@@ -832,6 +894,7 @@ static NSTextField *label(NSString *text, CGFloat size, NSFontWeight weight, uin
 - (void)setPaused:(BOOL)on {
     _cfg.paused = on;
     if (g_tap) CGEventTapEnable(g_tap, !on);
+    if (g_tap) [self updateMouseTap];
     if (on) [self stopAnimation];
     [self saveConfig];
     [self refreshSettings];
@@ -1067,7 +1130,7 @@ static NSTextField *label(NSString *text, CGFloat size, NSFontWeight weight, uin
         return;
     }
     CGFloat oy = firstRun ? 64 : 0;
-    NSRect content = NSMakeRect(0, 0, 760, 680 + oy);
+    NSRect content = NSMakeRect(0, 0, 760, 738 + oy);
     TXSettingsWindow *w = [[TXSettingsWindow alloc]
         initWithContentRect:content
                   styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable | NSWindowStyleMaskMiniaturizable
@@ -1118,61 +1181,64 @@ static NSTextField *label(NSString *text, CGFloat size, NSFontWeight weight, uin
     [self addLabel:@"캐릭터를 화면 오른쪽 아래로 옮겨요" to:v frame:NSMakeRect(34, 546 + oy, 170, 30) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
     self.resetPosButton = [self addButton:@"위치 초기화" to:v frame:NSMakeRect(204, 544 + oy, 104, 30) action:@selector(resetPositionClicked:)];
 
-    // 오른쪽: 반응 속도
-    [self addLabel:@"기준 속도" to:v frame:NSMakeRect(350, 52 + oy, 120, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
-    self.baseValue = [self addLabel:@"" to:v frame:NSMakeRect(470, 52 + oy, 254, 18) size:12 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentRight];
+    // 오른쪽: 반응 속도 (맨 위: 마우스 클릭 반응)
+    [self addLabel:@"마우스 클릭에도 반응" to:v frame:NSMakeRect(350, 54 + oy, 260, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
+    [self addLabel:@"왼쪽 · 오른쪽 클릭도 타이핑처럼 세요" to:v frame:NSMakeRect(350, 72 + oy, 300, 16) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
+    self.mouseSwitch = [self addSwitchTo:v frame:NSMakeRect(680, 58 + oy, 44, 24) action:@selector(mouseChanged:)];
+    [self addLabel:@"기준 속도" to:v frame:NSMakeRect(350, 110 + oy, 120, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
+    self.baseValue = [self addLabel:@"" to:v frame:NSMakeRect(470, 110 + oy, 254, 18) size:12 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentRight];
     self.baseSlider = [NSSlider sliderWithValue:2.5 minValue:2 maxValue:10 target:self action:@selector(baseChanged:)];
-    self.baseSlider.frame = NSMakeRect(348, 72 + oy, 378, 24);
+    self.baseSlider.frame = NSMakeRect(348, 130 + oy, 378, 24);
     self.baseSlider.continuous = YES;
     [v addSubview:self.baseSlider];
-    [self addLabel:@"이 속도로 칠 때 원래 속도로 움직여요. 낮출수록 천천히 쳐도 빨리 움직여요." to:v frame:NSMakeRect(350, 104 + oy, 374, 34) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
-    [self addLabel:@"여기에 타이핑해서 확인해 보세요" to:v frame:NSMakeRect(364, 156 + oy, 348, 18) size:13 weight:NSFontWeightSemibold color:C_TEXT align:NSTextAlignmentLeft];
-    self.testField = [self addField:v frame:NSMakeRect(364, 178 + oy, 348, 24) placeholder:@"아무 글자나 입력"];
-    self.chip = [[TXChipView alloc] initWithFrame:NSMakeRect(364, 212 + oy, 60, 20)];
+    [self addLabel:@"이 속도로 칠 때 원래 속도로 움직여요. 낮출수록 천천히 쳐도 빨리 움직여요." to:v frame:NSMakeRect(350, 162 + oy, 374, 34) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
+    self.testLabel = [self addLabel:@"여기에 타이핑해서 확인해 보세요" to:v frame:NSMakeRect(364, 214 + oy, 348, 18) size:13 weight:NSFontWeightSemibold color:C_TEXT align:NSTextAlignmentLeft];
+    self.testField = [self addField:v frame:NSMakeRect(364, 236 + oy, 348, 24) placeholder:@"아무 글자나 입력"];
+    self.chip = [[TXChipView alloc] initWithFrame:NSMakeRect(364, 270 + oy, 60, 20)];
     [v addSubview:self.chip];
-    self.rateLabel = [self addLabel:@"" to:v frame:NSMakeRect(432, 214 + oy, 160, 16) size:11 weight:NSFontWeightRegular color:0x3A3A3C align:NSTextAlignmentLeft];
-    self.multLabel = [self addLabel:@"" to:v frame:NSMakeRect(592, 214 + oy, 120, 16) size:11 weight:NSFontWeightSemibold color:C_TEXT align:NSTextAlignmentRight];
-    self.bar = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(364, 238 + oy, 348, 8)];
+    self.rateLabel = [self addLabel:@"" to:v frame:NSMakeRect(432, 272 + oy, 160, 16) size:11 weight:NSFontWeightRegular color:0x3A3A3C align:NSTextAlignmentLeft];
+    self.multLabel = [self addLabel:@"" to:v frame:NSMakeRect(592, 272 + oy, 120, 16) size:11 weight:NSFontWeightSemibold color:C_TEXT align:NSTextAlignmentRight];
+    self.bar = [[NSProgressIndicator alloc] initWithFrame:NSMakeRect(364, 296 + oy, 348, 8)];
     self.bar.style = NSProgressIndicatorStyleBar;
     self.bar.indeterminate = NO;
     self.bar.minValue = 0;
     self.bar.maxValue = 1000;
     [v addSubview:self.bar];
-    self.minLabel = [self addLabel:@"" to:v frame:NSMakeRect(364, 250 + oy, 100, 14) size:10 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
-    self.maxLabel = [self addLabel:@"" to:v frame:NSMakeRect(612, 250 + oy, 100, 14) size:10 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentRight];
-    [self addLabel:@"입력이 0.6초 멈추면, 한 바퀴를 마저 돌고 첫 프레임에서 멈춰요." to:v frame:NSMakeRect(364, 268 + oy, 348, 30) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
-    self.advButton = [self addButton:@"고급 설정 ▾" to:v frame:NSMakeRect(346, 310 + oy, 130, 28) action:@selector(toggleAdvanced:)];
+    self.minLabel = [self addLabel:@"" to:v frame:NSMakeRect(364, 308 + oy, 100, 14) size:10 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
+    self.maxLabel = [self addLabel:@"" to:v frame:NSMakeRect(612, 308 + oy, 100, 14) size:10 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentRight];
+    [self addLabel:@"입력이 0.6초 멈추면, 한 바퀴를 마저 돌고 첫 프레임에서 멈춰요." to:v frame:NSMakeRect(364, 326 + oy, 348, 30) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
+    self.advButton = [self addButton:@"고급 설정 ▾" to:v frame:NSMakeRect(346, 368 + oy, 130, 28) action:@selector(toggleAdvanced:)];
     self.advButton.bordered = NO;
     self.advButton.contentTintColor = NSColor.linkColor;
-    self.minCap = [self addLabel:[NSString stringWithFormat:@"가장 느릴 때 (%@~%@배)", fmtNum(lim[0]), fmtNum(lim[1])] to:v frame:NSMakeRect(350, 344 + oy, 176, 16) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
-    self.minField = [self addField:v frame:NSMakeRect(350, 362 + oy, 176, 24) placeholder:@""];
-    self.maxCap = [self addLabel:[NSString stringWithFormat:@"가장 빠를 때 (%@~%@배)", fmtNum(lim[2]), fmtNum(lim[3])] to:v frame:NSMakeRect(546, 344 + oy, 176, 16) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
-    self.maxField = [self addField:v frame:NSMakeRect(546, 362 + oy, 176, 24) placeholder:@""];
+    self.minCap = [self addLabel:[NSString stringWithFormat:@"가장 느릴 때 (%@~%@배)", fmtNum(lim[0]), fmtNum(lim[1])] to:v frame:NSMakeRect(350, 402 + oy, 176, 16) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
+    self.minField = [self addField:v frame:NSMakeRect(350, 420 + oy, 176, 24) placeholder:@""];
+    self.maxCap = [self addLabel:[NSString stringWithFormat:@"가장 빠를 때 (%@~%@배)", fmtNum(lim[2]), fmtNum(lim[3])] to:v frame:NSMakeRect(546, 402 + oy, 176, 16) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
+    self.maxField = [self addField:v frame:NSMakeRect(546, 420 + oy, 176, 24) placeholder:@""];
 
     // 오른쪽: 일반
-    [self addLabel:@"로그인 시 자동 실행" to:v frame:NSMakeRect(350, 470 + oy, 260, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
-    self.autoSwitch = [self addSwitchTo:v frame:NSMakeRect(680, 466 + oy, 44, 24) action:@selector(autostartChanged:)];
-    [self addLabel:@"반응 일시정지" to:v frame:NSMakeRect(350, 512 + oy, 260, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
-    [self addLabel:@"켜면 타이핑해도 캐릭터가 움직이지 않아요" to:v frame:NSMakeRect(350, 530 + oy, 300, 16) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
-    self.pauseSwitch = [self addSwitchTo:v frame:NSMakeRect(680, 516 + oy, 44, 24) action:@selector(pauseChanged:)];
-    [self addLabel:@"입력 모니터링 권한" to:v frame:NSMakeRect(350, 578 + oy, 160, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
-    self.permStatus = [self addLabel:@"" to:v frame:NSMakeRect(500, 578 + oy, 224, 18) size:12 weight:NSFontWeightSemibold color:0x1E7B34 align:NSTextAlignmentRight];
-    self.permButton = [self addButton:@"시스템 설정 열기" to:v frame:NSMakeRect(584, 572 + oy, 140, 30) action:@selector(openPrivacySettings:)];
+    [self addLabel:@"로그인 시 자동 실행" to:v frame:NSMakeRect(350, 528 + oy, 260, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
+    self.autoSwitch = [self addSwitchTo:v frame:NSMakeRect(680, 524 + oy, 44, 24) action:@selector(autostartChanged:)];
+    [self addLabel:@"반응 일시정지" to:v frame:NSMakeRect(350, 570 + oy, 260, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
+    [self addLabel:@"켜면 입력해도 캐릭터가 움직이지 않아요" to:v frame:NSMakeRect(350, 588 + oy, 300, 16) size:11 weight:NSFontWeightRegular color:C_MUTED align:NSTextAlignmentLeft];
+    self.pauseSwitch = [self addSwitchTo:v frame:NSMakeRect(680, 574 + oy, 44, 24) action:@selector(pauseChanged:)];
+    [self addLabel:@"입력 모니터링 권한" to:v frame:NSMakeRect(350, 636 + oy, 160, 18) size:13 weight:NSFontWeightRegular color:C_TEXT align:NSTextAlignmentLeft];
+    self.permStatus = [self addLabel:@"" to:v frame:NSMakeRect(500, 636 + oy, 224, 18) size:12 weight:NSFontWeightSemibold color:0x1E7B34 align:NSTextAlignmentRight];
+    self.permButton = [self addButton:@"시스템 설정 열기" to:v frame:NSMakeRect(584, 630 + oy, 140, 30) action:@selector(openPrivacySettings:)];
 
     // 아래: 바닥글
     [self addLabel:[NSString stringWithFormat:@"변경 사항은 바로 저장돼요 · texter %@ ·",
                                               [NSBundle.mainBundle objectForInfoDictionaryKey:@"CFBundleShortVersionString"] ?: @"개발"]
                 to:v
-             frame:NSMakeRect(20, 648 + oy, 300, 16)
+             frame:NSMakeRect(20, 706 + oy, 300, 16)
               size:11
             weight:NSFontWeightRegular
              color:C_MUTED
              align:NSTextAlignmentLeft];
-    NSButton *gh = [self addButton:@"GitHub" to:v frame:NSMakeRect(316, 644 + oy, 60, 22) action:@selector(openGitHub:)];
+    NSButton *gh = [self addButton:@"GitHub" to:v frame:NSMakeRect(316, 702 + oy, 60, 22) action:@selector(openGitHub:)];
     gh.bordered = NO;
     gh.contentTintColor = NSColor.linkColor;
     gh.font = [NSFont systemFontOfSize:11];
-    [self addButton:@"기본값으로 되돌리기" to:v frame:NSMakeRect(572, 640 + oy, 168, 30) action:@selector(resetDefaults:)];
+    [self addButton:@"기본값으로 되돌리기" to:v frame:NSMakeRect(572, 698 + oy, 168, 30) action:@selector(resetDefaults:)];
 
     // 위치: 기억한 곳(화면 안이면), 아니면 가운데
     if (_cfg.has_settings_position &&
@@ -1259,6 +1325,8 @@ static NSTextField *label(NSString *text, CGFloat size, NSFontWeight weight, uin
 
     self.autoSwitch.state = _cfg.autostart ? NSControlStateValueOn : NSControlStateValueOff;
     self.pauseSwitch.state = _cfg.paused ? NSControlStateValueOn : NSControlStateValueOff;
+    self.mouseSwitch.state = _cfg.mouse_clicks ? NSControlStateValueOn : NSControlStateValueOff;
+    self.testLabel.stringValue = _cfg.mouse_clicks ? @"여기에 타이핑하거나 클릭해서 확인해 보세요" : @"여기에 타이핑해서 확인해 보세요";
     BOOL granted = g_tap != NULL;
     self.permStatus.stringValue = granted ? @"● 허용됨" : @"";
     self.permButton.hidden = granted || !has;
@@ -1423,6 +1491,13 @@ static NSTextField *label(NSString *text, CGFloat size, NSFontWeight weight, uin
     [self setAdvancedVisible:self.advOpen];
 }
 
+- (void)mouseChanged:(NSSwitch *)s {
+    _cfg.mouse_clicks = s.state == NSControlStateValueOn;
+    if (g_tap) [self updateMouseTap];
+    [self saveConfig];
+    [self refreshSettings];
+}
+
 - (void)autostartChanged:(NSSwitch *)s {
     BOOL on = s.state == NSControlStateValueOn;
     if ([self writeAgent:on]) {
@@ -1442,10 +1517,12 @@ static NSTextField *label(NSString *text, CGFloat size, NSFontWeight weight, uin
     [NSWorkspace.sharedWorkspace openURL:[NSURL URLWithString:kGitHub]];
 }
 
-/// 크기 · 위치 잠금 · 반응 속도 · 일시정지를 기본값으로 (캐릭터 · 위치 · 자동 실행은 유지).
+/// 크기 · 위치 잠금 · 반응 속도 · 마우스 클릭 반응 · 일시정지를 기본값으로 (캐릭터 · 위치 · 자동 실행은 유지).
 - (void)resetDefaults:(id)sender {
     TxConfig d;
     tx_config_default(&d);
+    _cfg.mouse_clicks = false;
+    if (g_tap) [self updateMouseTap];
     _cfg.base_rate = d.base_rate;
     _cfg.min_mult = d.min_mult;
     _cfg.max_mult = d.max_mult;

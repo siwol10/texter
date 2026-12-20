@@ -1,6 +1,6 @@
 [package]
 name = "texter"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 rust-version = "1.80"
 description = "키보드를 칠 때마다 화면의 캐릭터가 움직이는 초경량 데스크톱 앱"

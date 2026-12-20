@@ -209,6 +209,8 @@ pub struct TxConfig {
     pub has_settings_position: bool,
     pub settings_x: i32,
     pub settings_y: i32,
+    /// 마우스 왼쪽 · 오른쪽 클릭에도 반응 (v1.1, 구조체 끝에 추가).
+    pub mouse_clicks: bool,
 }
 
 fn to_c(c: &Config, out: &mut TxConfig) {
@@ -235,6 +237,7 @@ fn to_c(c: &Config, out: &mut TxConfig) {
     let s = c.settings_position.unwrap_or(Position { x: 0, y: 0 });
     out.settings_x = s.x;
     out.settings_y = s.y;
+    out.mouse_clicks = c.mouse_clicks;
 }
 
 fn from_c(c: &TxConfig) -> Config {
@@ -253,6 +256,7 @@ fn from_c(c: &TxConfig) -> Config {
         paused: c.paused,
         locked: c.locked,
         hidden: c.hidden,
+        mouse_clicks: c.mouse_clicks,
         settings_position: c.has_settings_position.then_some(Position {
             x: c.settings_x,
             y: c.settings_y,
@@ -574,6 +578,8 @@ mod tests {
             let mut c: TxConfig = std::mem::zeroed();
             assert_eq!(tx_config_load(cdir.as_ptr(), &mut c), 1);
             assert_eq!(c.base_rate, 2.5);
+            assert!(!c.mouse_clicks);
+            c.mouse_clicks = true;
             write_cstr(&mut c.character_name, "고양이 타자.gif");
             c.has_position = true;
             c.pos_x = -300;
@@ -587,6 +593,7 @@ mod tests {
                 Some("고양이 타자.gif")
             );
             assert_eq!((back.has_position, back.pos_x), (true, -300));
+            assert!(back.mouse_clicks);
         }
         std::fs::remove_dir_all(&dir).unwrap();
     }

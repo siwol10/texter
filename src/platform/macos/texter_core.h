@@ -40,6 +40,7 @@ typedef struct {
     bool has_settings_position;
     int32_t settings_x;
     int32_t settings_y;
+    bool mouse_clicks; // v1.1: 마우스 왼쪽 · 오른쪽 클릭에도 반응
 } TxConfig;
 
 bool tx_config_dir(char *out, size_t cap);
